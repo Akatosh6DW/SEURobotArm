@@ -1,0 +1,53 @@
+# Linux 实验程序和操作台的临时构建文件
+lab3_io
+/键盘点动/arm_jog
+/键盘点动/arm_joint
+/操作台/panel_engine
+/操作台/panel_build.*
+test.out
+a.out
+
+# C/C++ 编译产物。保留随项目分发的模拟器和离线依赖 libethercat.a
+*.o
+*.obj
+*.gch
+*.pch
+*.pdb
+*.ilk
+*.exe
+!/操作台/panel_sim.exe
+
+# CMake 和 Visual Studio 构建目录（含 Eigen 下的 out/build）
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+CMakeUserPresets.json
+.vs/
+
+# 本机编辑器设置和索引
+.vscode/settings.json
+.vscode/ipch/
+*.VC.db
+.cache/clangd/
+*.swp
+*~
+
+# Python 本地环境与测试缓存
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# 日志、Office 锁文件和系统临时文件
+*.log
+~$*
+.~lock.*#
+Thumbs.db
+Desktop.ini
+.DS_Store

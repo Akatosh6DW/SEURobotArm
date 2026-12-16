@@ -1,0 +1,32 @@
+{
+  "name": "吸盘工具位置",
+  "read_at": "2026-12-10T09:19:59.144+08:00",
+  "timezone": "Asia/Shanghai",
+  "source": "seu-nodka /api/state",
+  "mode": "hardware",
+  "feedback_age_ms": 71,
+  "servo_enabled": false,
+  "phase": "disabled",
+  "joint_order": [
+    "J1",
+    "J2",
+    "J3",
+    "J4",
+    "J5",
+    "J6"
+  ],
+  "joint_angles_deg": [
+    96.79367,
+    15.233231,
+    99.783325,
+    -29.024506,
+    -87.979202,
+    16.042785
+  ],
+  "flange_position_in_base_mm": {
+    "x": -264.802043,
+    "y": 558.535838,
+    "z": 115.99013
+  },
+  "note": "示教时的实际关节反馈。XYZ 为课程正解得到的基座坐标系下法兰位置，未应用吸盘 TCP 偏移。"
+}

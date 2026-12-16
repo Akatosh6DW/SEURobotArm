@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="panel-key" content="__PANEL_KEY__"><title>机械臂操作台 · 机器人实验室</title>
+<link rel="stylesheet" href="/panel.css"><script defer src="/robot_view.js"></script><script defer src="/panel.js"></script>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><span class="brand-icon" aria-hidden="true">⌬</span><div>机器人实验室<small>ROBOTICS LAB</small></div></div>
+  <nav aria-label="操作台导航"><a href="#overview" class="current"><span>⌖</span>手动示教</a><a href="#outputs"><span>⏻</span>数字输出</a><a href="#history"><span>≡</span>运行记录</a></nav>
+  <div class="sidefoot"><i class="light"></i><div id="sideMode">本地操作台</div></div>
+</aside>
+<main>
+  <header id="overview"><div><div class="breadcrumb">实验三 <b>/</b> 操作台</div><h1>手动示教</h1></div><div class="toolbar"><span class="mode-badge" id="mode">读取模式…</span><button id="connect">连接</button><button id="power" class="primary" disabled>使能伺服</button><button id="stop" class="stop" disabled><span aria-hidden="true">■</span> 停止运动</button></div></header>
+  <div class="notice" id="notice" role="alert" hidden></div>
+  <div class="topgrid">
+    <section class="card viewcard"><div class="cardhead"><h2>机器人姿态</h2><span class="quiet" id="phase"><i class="light"></i> 等待连接</span></div>
+      <div class="viewport"><canvas id="robot" tabindex="0" aria-label="机械臂三维姿态。拖动旋转视角，滚轮缩放。"></canvas><span class="view-note">基座坐标系</span><span id="viewState">等待反馈</span></div>
+      <div class="view-tools"><span>拖动旋转 · 滚轮缩放</span><div><button id="viewReset" type="button">复位视角</button><button id="viewReference" type="button">指导书原图</button></div></div>
+      <div class="subhead"><h3>法兰位置</h3><span>mm</span></div><div id="xyz" class="coords"></div>
+    </section>
+    <section class="card controls"><div class="cardhead"><h2>运动控制</h2><span class="quiet" id="motionStatus">未使能</span></div>
+      <div class="tabs" role="tablist" aria-label="运动方式"><button role="tab" id="tabJog" aria-controls="jog" aria-selected="true">末端点动</button><button role="tab" id="tabJoint" aria-controls="joint" aria-selected="false">关节运动</button></div>
+      <div id="jog" role="tabpanel" aria-labelledby="tabJog">
+        <div class="stroke-setting">
+          <div class="setting"><label for="strokeScale">每次点动距离</label><output id="strokeReadout" for="strokeScale"></output></div>
+          <input type="range" id="strokeScale" min="0.5" max="100" step="0.5" value="75">
+          <div id="strokePresets" class="stroke-presets" role="group" aria-label="常用单步距离"></div>
+        </div>
+        <div id="jogRows"></div><p class="hint">每点一次走一步。姿态或关节速率受限时，规划器会尝试缩步。</p>
+      </div>
+      <div id="joint" role="tabpanel" aria-labelledby="tabJoint" hidden>
+        <div class="speed-setting"><div><span id="speedLabel">关节运动速度</span><small id="speedRatio">1× 基准</small></div><div class="speed-options" role="group" aria-labelledby="speedLabel"><button type="button" data-speed="25" aria-pressed="false">25%</button><button type="button" data-speed="50" aria-pressed="true">50%</button><button type="button" data-speed="75" aria-pressed="false">75%</button><button type="button" data-speed="100" aria-pressed="false">100%</button></div></div>
+        <div class="field-label">选择关节</div><div id="axisPick" role="group" aria-label="选择关节"></div><label for="angle">相对角度（°）</label><input id="angle" type="number" step="any" value="1" inputmode="decimal"><button class="primary run" id="jointRun" disabled>执行相对运动</button><p class="hint">从当前反馈角度起算；负数反转。<span id="jointSpeed"></span></p>
+      </div>
+    </section>
+  </div>
+  <section class="card joints"><div class="cardhead"><h2>关节角反馈</h2><span class="quiet" id="sampleTime">等待采样</span></div><div id="angleTiles" class="angle-tiles"></div></section>
+  <section class="card io" id="outputs"><div class="cardhead"><div><h2>数字输出</h2><p>MSC 输出指令 · DO0–DO15</p></div><button id="clear" disabled>全部关闭</button></div><div id="ports" class="ports"></div><p class="hint">装载与卸载、吸气与放气分别互锁。ON 表示已发送开启指令，端子电压和执行器动作以现场为准。</p></section>
+  <section class="card history" id="history"><div class="cardhead"><h2>运行记录</h2><span class="quiet">最近 40 条</span></div><ol id="log"></ol></section>
+</main>
+<dialog id="referenceDialog" aria-labelledby="referenceTitle"><div class="reference-head"><h2 id="referenceTitle">实验二 · 机械臂尺寸与坐标系</h2><button type="button" id="closeReference" autofocus>关闭</button></div><img src="/dh-reference.jpg" alt="实验二指导书中的机械臂侧视尺寸图，用红色箭头标有关节坐标轴"><p>指导书原图。三维视图按这些尺寸和关节轴线近似绘制外壳。</p></dialog>
+</body></html>

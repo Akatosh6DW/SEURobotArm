@@ -1,7 +1,8 @@
-#include "panel_bus.h"
-#include "servo_bus_internal.h"
+#include "drive_control.h"
+#include "servo_diagnostics.h"
 
 #include <exception>
+#include <cstdio>
 #include <string>
 
 namespace {
@@ -36,6 +37,27 @@ const ec_sync_info_t msc_syncs[] = {
     {3, EC_DIR_INPUT, 1, msc_pdos + 1, EC_WD_DISABLE},
 };
 
+// Physical position 7, called HITBOT_0 / device2 in both course programs.
+// It has its own mapping. Never reuse the MSC output mask or its startup SDO.
+constexpr std::uint32_t tool_vendor = 0x0000060a;
+constexpr std::uint32_t tool_product = 0x00000002;
+ec_pdo_entry_info_t tool_entries[] = {
+    {0x6200, 0x01, 8}, {0x2a00, 0x00, 8}, {0x2022, 0x01, 8},
+    {0x2022, 0x06, 8}, {0x2022, 0x07, 32},
+    {0x6000, 0x01, 8}, {0x6000, 0x02, 8}, {0x2022, 0x02, 8},
+    {0x2022, 0x03, 8}, {0x2022, 0x04, 8}, {0x2022, 0x05, 32},
+};
+ec_pdo_info_t tool_pdos[] = {
+    {0x1600, 5, tool_entries},
+    {0x1a00, 6, tool_entries + 5},
+};
+const ec_sync_info_t tool_syncs[] = {
+    {0, EC_DIR_OUTPUT, 0, nullptr, EC_WD_DISABLE},
+    {1, EC_DIR_INPUT, 0, nullptr, EC_WD_DISABLE},
+    {2, EC_DIR_OUTPUT, 1, tool_pdos, EC_WD_ENABLE},
+    {3, EC_DIR_INPUT, 1, tool_pdos + 1, EC_WD_DISABLE},
+};
+
 struct MscRequests {
     ec_sdo_request_t* write = nullptr;
     ec_sdo_request_t* read = nullptr;
@@ -45,6 +67,28 @@ class PanelBus {
 public:
     PanelBus()
     {
+        ec_slave_info_t info{};
+        require(ecrt_master_get_slave(servos_.master(), 7, &info) == 0,
+                "无法读取第八个从站（位置 7），尚未激活总线。");
+        if (info.vendor_id != tool_vendor || info.product_code != tool_product) {
+            char message[192];
+            std::snprintf(message, sizeof(message),
+                "位置 7 型号不匹配，实际 0x%08X:0x%08X，期望 0x0000060A:0x00000002。未激活总线。",
+                unsigned(info.vendor_id), unsigned(info.product_code));
+            throw std::runtime_error(message);
+        }
+        tool_ = ecrt_master_slave_config(servos_.master(), 0, 7, tool_vendor, tool_product);
+        require(tool_ != nullptr, "无法配置第八个从站（位置 7）。");
+        require(ecrt_slave_config_pdos(tool_, 4, tool_syncs) == 0,
+                "位置 7 末端模块 PDO 映射失败。");
+        ecrt_slave_config_dc(tool_, 0x0300, period_ns, period_ns / 2, 0, 0);
+        for (const auto& e : tool_entries) {
+            const int offset = ecrt_slave_config_reg_pdo_entry(
+                tool_, e.index, e.subindex, servos_.domain(), nullptr);
+            require(offset >= 0, "位置 7 末端模块 PDO 注册失败。");
+            // No gripper, LED or serial commands. Output bytes remain at
+            // their initial zero values, separate from the panel's 16 DOs.
+        }
         msc_ = ecrt_master_slave_config(servos_.master(), 0, 0, msc_vendor, msc_product);
         require(msc_ != nullptr, "Could not configure MSC at EtherCAT position 0.");
         require(ecrt_slave_config_pdos(msc_, 4, msc_syncs) == 0,
@@ -65,14 +109,31 @@ public:
         };
         require(ecrt_domain_reg_pdo_entry_list(servos_.domain(), entries) == 0,
                 "Could not register the MSC digital I/O PDOs.");
+        for (std::size_t axis = 0; axis < axis_count; ++axis)
+            diagnostics_.configure(axis, servos_.axis_config(axis));
         servos_.activate();
     }
 
     void receive(std::int64_t now) { servos_.receive(now); }
 
+    void diagnose(DriveFeedback& snapshot, std::uint16_t sent,
+                  std::int64_t now, bool allow_new)
+    {
+        snapshot.pdo = sent;
+        snapshot.mode_cmd = servos_.sent_modes();
+        diagnostics_.poll(now, snapshot, allow_new);
+    }
+
+    bool tool_operational() const
+    {
+        ec_slave_config_state_t state{};
+        ecrt_slave_config_state(tool_, &state);
+        return state.online && state.operational && state.al_state == 8;
+    }
+
     bool operational() const
     {
-        if (!servos_.drives_operational()) {
+        if (!tool_operational() || !servos_.drives_operational()) {
             return false;
         }
         ec_slave_config_state_t state{};
@@ -109,6 +170,8 @@ private:
     }
 
     ServoBus servos_;
+    ServoDiagnostics diagnostics_;
+    ec_slave_config_t* tool_ = nullptr;
     ec_slave_config_t* msc_ = nullptr;
     MscRequests requests_;
     unsigned output_low_ = 0;
@@ -177,158 +240,17 @@ private:
     std::int64_t deadline_ = 0;
 };
 
-class DriveStop {
-public:
-    void begin(std::int64_t now) { confirmed_ = true; set_control(switch_on, now); }
-
-    std::uint16_t advance(std::int64_t now, const Feedback* feedback)
-    {
-        if (!active()) {
-            return disable_voltage;
-        }
-        const auto expected = control_ == switch_on ? switched_on : ready_to_switch_on;
-        if (feedback && feedback->all_in_state(expected)) {
-            ++consecutive_;
-        } else {
-            consecutive_ = 0;
-        }
-
-        const auto elapsed = now - started_;
-        const bool settled = consecutive_ >= 5 && elapsed >= disable_hold_ns;
-        if (!settled && elapsed < disable_timeout_ns) {
-            return control_;
-        }
-        confirmed_ = confirmed_ && settled;
-        if (control_ == switch_on) {
-            set_control(shutdown, now);
-        } else {
-            set_control(disable_voltage, now);
-        }
-        return control_;
-    }
-
-    bool active() const { return control_ != disable_voltage; }
-    bool confirmed() const { return confirmed_; }
-    std::uint16_t control() const { return control_; }
-
-private:
-    void set_control(std::uint16_t control, std::int64_t now)
-    {
-        control_ = control;
-        started_ = now;
-        consecutive_ = 0;
-    }
-
-    std::uint16_t control_ = disable_voltage;
-    std::int64_t started_ = 0;
-    unsigned consecutive_ = 0;
-    bool confirmed_ = false;
-};
-
-class DriveControl {
-public:
-    bool enabled() const { return stage_ == enable_stage_count; }
-    DriveStop stop_sequence() const { return disable_; }
-
-    const char* observe(const Feedback& feedback, const Command& sent)
-    {
-        if (feedback.fault) {
-            return "A servo reported a CiA 402 fault or CSP following error.";
-        }
-        if (sent.enable_sent && !disable_.active()) {
-            const bool enabled = feedback.all_in_state(operation_enabled);
-            if (!feedback.all_csp || (enable_confirmed_ && !enabled)) {
-                return "A servo left CSP mode or the operation-enabled state.";
-            }
-            enable_confirmed_ = enabled;
-            if (!within_counts(feedback.actual, sent.position, following_limit)) {
-                return "Servo position feedback differs from the last target by more than five degrees.";
-            }
-        }
-        return nullptr;
-    }
-
-    const char* prepare(std::int64_t now, const Feedback& feedback, const PanelCommand& request,
-                        Command& next, std::uint16_t& control)
-    {
-        if (disable_.active() || (!request.enable && next.enable_sent)) {
-            stage_ = 0;
-            stage_started_ = 0;
-            enable_confirmed_ = false;
-            if (!disable_.active()) {
-                disable_.begin(now);
-            }
-            control = disable_.advance(now, &feedback);
-            if (!disable_.active()) {
-                if (!disable_.confirmed()) {
-                    return "Servo shutdown sequence could not confirm switched-on and ready-to-switch-on.";
-                }
-                next.enable_sent = false;
-                next.position = feedback.actual;
-            }
-            return nullptr;
-        }
-
-        if (!next.enable_sent) {
-            next.position = feedback.actual;
-        }
-        next.position_valid = true;
-        if (!request.enable) {
-            stage_ = 0;
-            stage_started_ = 0;
-            return nullptr;
-        }
-
-        if (enabled()) {
-            if (!within_counts(request.target, next.position, step_limit)) {
-                return "A motion target exceeded the 73-count per-cycle servo limit.";
-            }
-            if (!within_counts(request.target, feedback.actual, following_limit)) {
-                return "A motion target exceeded the servo following-error limit.";
-            }
-            next.position = request.target;
-            control = enable_operation;
-            return nullptr;
-        }
-
-        const auto& step = enable_stages[stage_];
-        control = step.control;
-        if (control == enable_operation && !next.enable_sent
-                && (!feedback.all_csp || !feedback.all_in_state(switched_on))) {
-            return "Servos left switched-on CSP before the enable command.";
-        }
-        if (stage_started_ == 0) {
-            stage_started_ = now;
-        }
-        const auto elapsed = now - stage_started_;
-        if (elapsed >= enable_hold_ns && feedback.all_in_state(step.expected_state)
-                && (!step.require_csp || feedback.all_csp)) {
-            ++stage_;
-            stage_started_ = now;
-        } else if (elapsed >= enable_timeout_ns) {
-            return step.timeout_message;
-        }
-        next.enable_sent = next.enable_sent || control == enable_operation;
-        return nullptr;
-    }
-
-private:
-    DriveStop disable_;
-    std::size_t stage_ = 0;
-    std::int64_t stage_started_ = 0;
-    bool enable_confirmed_ = false;
-};
-
 struct Session {
     Command servos;
     DriveControl drive;
+    std::uint16_t last_control = disable_voltage;
     bool msc_config_attempted = false;
     bool enable_requested = false;
     std::uint16_t outputs = 0;
 };
 
 const char* run_cycles(PanelBus& bus, Session& session, const PanelTick& tick,
-                       const std::atomic<bool>& stop)
+                       const std::atomic<bool>& stop, DriveTrace& trace)
 {
     std::int64_t deadline;
     if (!monotonic_now(deadline)) {
@@ -354,10 +276,12 @@ const char* run_cycles(PanelBus& bus, Session& session, const PanelTick& tick,
         bus.receive(now);
         if (!bus.operational()) {
             if (session.servos.position_valid) {
-                return "Lost EtherCAT OP state or complete PDO working counter.";
+                return !bus.tool_operational() ? "位置 7 末端模块退出 OP，停止控制。" :
+                       "Lost EtherCAT OP state or complete PDO working counter.";
             }
             if (now >= bus_deadline) {
-                return "Timed out waiting for MSC and six drives in EtherCAT OP with a complete working counter.";
+                return !bus.tool_operational() ? "位置 7 末端模块未进入 OP，请核对设备及 PDO 配置。" :
+                       "等待 8 个从站进入 OP 并取得完整 PDO 工作计数器超时。";
             }
             bus.send(disable_voltage, session.servos, 0);
             continue;
@@ -365,18 +289,22 @@ const char* run_cycles(PanelBus& bus, Session& session, const PanelTick& tick,
 
         const auto feedback = bus.feedback();
         auto drive = session.drive;
-        if (const auto* error = drive.observe(feedback, session.servos)) {
-            return error;
-        }
+        const auto* drive_error = drive.observe(feedback, session.servos);
+        if (!drive_error && feedback.fault_axes() && session.outputs)
+            drive_error = "驱动器报告故障且数字输出处于开启状态，正在关闭控制器。";
+        PanelSample sample{};
+        sample.drive = drive.report(feedback);
+        bus.diagnose(sample.drive, session.last_control, now, !drive_error && configure.done());
+        trace.capture(sample.drive, session.last_control, now, drive_error != nullptr);
+        if (drive_error) return drive_error;
         session.msc_config_attempted = true;
         if (const auto* error = configure.poll(bus.config(), now)) {
             return error;
         }
 
-        PanelSample sample{};
         sample.actual = feedback.actual;
         sample.enabled = drive.enabled();
-        sample.io_ready = configure.done();
+        sample.io_ready = configure.done() && !feedback.fault_axes();
         sample.inputs = bus.inputs();
         sample.outputs = session.outputs;
         PanelCommand request{};
@@ -387,7 +315,10 @@ const char* run_cycles(PanelBus& bus, Session& session, const PanelTick& tick,
 
         auto next = session.servos;
         std::uint16_t control = disable_voltage;
-        if (const auto* error = drive.prepare(now, feedback, request, next, control)) {
+        if (request.repeat) {
+            control = session.last_control;
+        } else if (const auto* error = drive.prepare(now, feedback, request, next, control)) {
+            trace.capture(sample.drive, session.last_control, now, true);
             return error;
         }
 
@@ -400,6 +331,7 @@ const char* run_cycles(PanelBus& bus, Session& session, const PanelTick& tick,
         const std::uint16_t outputs = sample.io_ready ? request.outputs : 0;
         bus.send(control, next, outputs);
         session.drive = drive;
+        session.last_control = control;
         session.servos = next;
         session.enable_requested = request.enable;
         session.outputs = outputs;
@@ -488,7 +420,7 @@ std::string describe(const char* error, const CleanupResult& cleanup)
 
 } // namespace
 
-void run_panel_bus(const PanelTick& tick, const std::atomic<bool>& stop)
+void run_panel_bus(const PanelTick& tick, const std::atomic<bool>& stop, DriveTrace& trace)
 {
     require(static_cast<bool>(tick), "A panel callback is required.");
     if (stop.load(std::memory_order_relaxed)) {
@@ -503,7 +435,7 @@ void run_panel_bus(const PanelTick& tick, const std::atomic<bool>& stop)
     {
         ThreadPriority priority;
         try {
-            error = run_cycles(bus, session, tick, stop);
+            error = run_cycles(bus, session, tick, stop, trace);
         } catch (...) {
             callback_error = std::current_exception();
         }

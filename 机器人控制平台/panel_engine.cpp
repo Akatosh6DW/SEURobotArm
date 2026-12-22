@@ -187,7 +187,7 @@ int read_input(char* bytes, unsigned capacity, int timeout_ms)
     return count ? static_cast<int>(count) : -1;
 }
 
-enum class CommandKind { empty, invalid, enable, stage, move, hold, keep, output, clear, stop, quit };
+enum class CommandKind { empty, invalid, enable, confirm_enable, keep_enable, stage, move, hold, keep, output, clear, stop, quit };
 struct Command {
     CommandKind kind = CommandKind::empty;
     std::uint64_t id = 0, hold_id = 0;
@@ -224,6 +224,10 @@ Command parse(const std::string& line)
         c.kind = CommandKind::hold;
     } else if (verb == "keep" && (in >> c.hold_id) && c.hold_id && c.hold_id != c.id) {
         c.kind = CommandKind::keep;
+    } else if (verb == "confirm_enable" && (in >> c.hold_id) && c.hold_id) {
+        c.kind = CommandKind::confirm_enable;
+    } else if (verb == "keep_enable" && (in >> c.hold_id) && c.hold_id) {
+        c.kind = CommandKind::keep_enable;
     } else if (verb == "enable" && (in >> c.value) && (c.value == 0 || c.value == 1)) {
         c.kind = CommandKind::enable;
     } else if (verb == "out" && (in >> c.index >> c.value) && c.index >= 0 && c.index < 16
@@ -283,6 +287,93 @@ bool fresh(const Snapshot& snapshot, Clock::time_point now)
     return snapshot.received != Clock::time_point{} && now - snapshot.received < feedback_timeout;
 }
 
+const char* sdo_state(SdoState state)
+{
+    static const char* names[] = {"pending","ok","timeout","error","unavailable","stale"};
+    return names[int(state)];
+}
+
+void write_sdo(std::ostream& out, const SdoValue& v)
+{
+    out << "{\"state\":\"" << sdo_state(v.state) << "\",\"value\":";
+    if (v.state == SdoState::ok)
+        out << v.value << ",\"age_ms\":" << v.age_ms;
+    else
+        out << "null,\"age_ms\":null";
+    out << "}";
+}
+
+void write_readback(std::ostream& out, const DriveFeedback& d)
+{
+    out << ",\"pdo\":" << d.pdo << ",\"mode_cmd\":[";
+    for (int i=0; i<6; ++i) out << (i ? "," : "") << int(d.mode_cmd[i]);
+    out << "],\"sdo\":[";
+    for (int i=0; i<6; ++i) {
+        const auto& axis = d.sdo[i];
+        out << (i ? "," : "") << "{\"control\":";
+        write_sdo(out,axis.control);
+        out << ",\"mode\":";
+        write_sdo(out,axis.mode);
+        out << ",\"error\":";
+        write_sdo(out,axis.error);
+        out << "}";
+    }
+    out << "]";
+}
+
+void log_sdo(std::ostream& out, const SdoValue& v, bool mode = false)
+{
+    static const char* names[] = {"待回","有效","超时","失败","不可用","过期"};
+    if (v.state != SdoState::ok) out << names[int(v.state)];
+    else if (mode) out << v.value;
+    else out << "0x" << std::hex << std::uppercase << std::setfill('0')
+             << std::setw(4) << v.value << std::dec;
+}
+
+// Formatting and pipe writes must never run on the 1 kHz bus thread.
+void drain_drive_trace(DriveTrace& trace, const Protocol& protocol)
+{
+    DriveRecord item;
+    while (trace.pop(item)) {
+        static const char* names[] = {"模拟", "未使能", "故障复位", "等待就绪", "六轴就绪",
+                                      "请求上电", "请求使能", "使能已确认", "退使能"};
+        const auto& d = item.feedback;
+        std::ostringstream out;
+        out << "八站 OP · +" << item.elapsed_ms << "ms · " << names[int(d.stage)];
+        if (item.failed) out << "中止";
+        out << " · PDO 0x6040=0x" << std::hex << std::uppercase << std::setfill('0')
+            << std::setw(4) << item.control << " · 0x6041";
+        for (std::size_t i = 0; i < d.status.size(); ++i)
+            out << " J" << i + 1 << "=0x" << std::setw(4) << d.status[i];
+        out << std::dec << " · 0x6061";
+        for (const auto mode : d.modes) out << ' ' << int(mode);
+        out << " · SDO 0x6040";
+        int matched = 0, compared = 0;
+        for (int i = 0; i < 6; ++i) {
+            const auto& v = d.sdo[i].control;
+            out << " J" << i + 1 << ":";
+            log_sdo(out,v);
+            if (v.state == SdoState::ok) {
+                ++compared;
+                if (v.value == item.control) ++matched;
+                else out << "≠";
+            }
+        }
+        out << " · 有效" << compared << "/6 一致" << matched << "/6 · 0x6060(PDO/SDO)";
+        for (int i = 0; i < 6; ++i) {
+            out << ' ' << int(d.mode_cmd[i]) << '/';
+            log_sdo(out,d.sdo[i].mode,true);
+        }
+        out << " · SDO 0x603F";
+        for (const auto& axis : d.sdo) {
+            out << ' ';
+            log_sdo(out,axis.error);
+        }
+        protocol.send(std::string("{\"type\":\"servo\",\"level\":\"") +
+                      (item.failed ? "error" : "info") + "\",\"text\":" + json_string(out.str()) + "}");
+    }
+}
+
 void publish(const Protocol& protocol, const Snapshot& s)
 {
     static const char* phases[] = {"disabled","enabling","idle","planning","moving","fault"};
@@ -302,6 +393,19 @@ void publish(const Protocol& protocol, const Snapshot& s)
          << "],\"outputs\":" << unsigned(sample.outputs) << ",\"inputs\":";
     if (sample.io_ready) json << unsigned(sample.inputs);
     else json << "null";
+    const auto& drive = sample.drive;
+    if (drive.stage != DriveStage::simulated) {
+        static const char* stages[] = {"simulated","off","resetting","preparing","ready","switching",
+                                       "enabling","enabled","disabling"};
+        json << ",\"drive\":{\"stage\":\"" << stages[int(drive.stage)]
+             << "\",\"ready_id\":" << drive.ready_id << ",\"status\":[";
+        for (int i=0; i<6; ++i) json << (i ? "," : "") << drive.status[i];
+        json << "],\"modes\":[";
+        for (int i=0; i<6; ++i) json << (i ? "," : "") << int(drive.modes[i]);
+        json << "]";
+        write_readback(json,drive);
+        json << "}";
+    }
     json << '}';
     protocol.send(json.str());
 }
@@ -417,10 +521,21 @@ public:
     // The 1 ms thread only copies frames. It never allocates, computes IK or waits for HTTP.
     void tick(const PanelSample& sample, PanelCommand& command) {
         std::unique_lock<std::mutex> lock(mutex_,std::try_to_lock);
-        if (!lock.owns_lock()) return;
+        command.repeat = !lock.owns_lock();
+        if (command.repeat) return;
         const bool was_enabled = state_.sample.enabled;
         state_.sample = sample;
         state_.received = Clock::now();
+        // A waiting preparation never grants power. A separate live press
+        // must match this exact, uninterrupted ready period.
+        if (power_ticket_) {
+            if (state_.received >= power_deadline_ ||
+                    (!sample.enabled && sample.drive.ready_id != power_ready_id_)) {
+                cancel_power();
+            } else if (sample.enabled) {
+                power_ticket_ = power_ready_id_ = 0;
+            }
+        }
         if (enable_ && was_enabled && !sample.enabled) {
             state_.error = "伺服意外退出使能。";
             state_.phase = Phase::fault;
@@ -454,6 +569,7 @@ public:
         }
         command.target = target_;
         command.enable = enable_ && !state_.error;
+        command.confirm_id = command.enable ? power_ready_id_ : 0;
         command.outputs = sample.io_ready && !state_.error ? outputs_ : 0;
         state_.sent_outputs = command.outputs;
     }
@@ -464,13 +580,37 @@ public:
     void enable(bool value) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (state_.error || enable_ == value) return;
-        if (value && state_.sample.enabled) throw std::runtime_error("请等待退使能完成。");
+        if (value && (state_.sample.enabled ||
+                (state_.sample.drive.stage != DriveStage::simulated &&
+                 (state_.sample.drive.stage != DriveStage::off || !fresh(state_, Clock::now())))))
+            throw std::runtime_error("请等待退使能完成和最新反馈。");
+        if (!value) cancel_power();
         enable_ = value;
         state_.phase = value ? Phase::enabling : Phase::disabled;
         reset_progress();
     }
+    void confirm_enable(std::uint64_t ticket, std::uint64_t ready_id) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto now = Clock::now();
+        const auto& drive = state_.sample.drive;
+        if (!enable_ || state_.error || !fresh(state_,now) || power_ticket_ ||
+                drive.stage != DriveStage::ready || !ready_id || drive.ready_id != ready_id)
+            throw std::runtime_error("就绪状态已改变，请重新确认。");
+        power_ticket_ = ticket;
+        power_ready_id_ = ready_id;
+        power_deadline_ = now + hold_timeout;
+    }
+    void keep_enable(std::uint64_t ticket) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto now = Clock::now();
+        if (enable_ && !state_.error && ticket && ticket == power_ticket_ &&
+                fresh(state_,now) && now < power_deadline_) {
+            power_deadline_ = now + hold_timeout;
+        }
+    }
     void stop_motion() {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (state_.phase == Phase::enabling) cancel_power();
         if (state_.phase == Phase::moving || state_.phase == Phase::planning)
             state_.phase = Phase::idle;
         reset_progress();
@@ -519,6 +659,11 @@ public:
         return true;
     }
 private:
+    void cancel_power() {
+        power_ticket_ = power_ready_id_ = 0;
+        enable_ = false;
+        state_.phase = Phase::disabled;
+    }
     void reset_progress() {
         if (hold_) hold_->closed = true;
         hold_.reset();
@@ -528,6 +673,8 @@ private:
     Snapshot state_;
     Frame target_{};
     bool enable_ = false;
+    std::uint64_t power_ticket_ = 0, power_ready_id_ = 0;
+    Clock::time_point power_deadline_{};
     std::uint16_t outputs_ = 0;
     std::vector<Frame> path_;
     std::shared_ptr<Hold> hold_;
@@ -671,7 +818,10 @@ bool process(const std::vector<Command>& commands, Controller& controller, Plann
         buffer.clear();
     }
     if (disable) controller.enable(false);
-    if (clear) outputs.clear();
+    if (clear) {
+        if (controller.snapshot().phase == Phase::enabling) controller.stop_motion();
+        outputs.clear();
+    }
     for (const auto& c : commands) {
         try {
             switch (c.kind) {
@@ -679,7 +829,13 @@ bool process(const std::vector<Command>& commands, Controller& controller, Plann
             case CommandKind::quit: break;
             case CommandKind::invalid: throw std::runtime_error("命令格式无效。");
             case CommandKind::enable:
-                if (c.value && !disable) controller.enable(true);
+                if (c.value && !disable && !stop && !clear) controller.enable(true);
+                break;
+            case CommandKind::confirm_enable:
+                if (!disable && !stop && !clear) controller.confirm_enable(c.id,c.hold_id);
+                break;
+            case CommandKind::keep_enable:
+                if (!disable && !stop && !clear) controller.keep_enable(c.hold_id);
                 break;
             case CommandKind::stage:
                 if (disable || stop) throw std::runtime_error("轨迹已取消。");
@@ -729,6 +885,7 @@ int run(bool hardware, const Protocol& protocol)
     Input input;
     std::vector<Pose> buffer;
     std::atomic<bool> stop{false}, ended{false};
+    DriveTrace trace;
     std::exception_ptr bus_error;
     std::thread bus([&] {
         try {
@@ -736,7 +893,7 @@ int run(bool hardware, const Protocol& protocol)
                 controller.tick(sample, command);
             };
 #ifndef PANEL_SIM_ONLY
-            if (hardware) run_panel_bus(tick, stop);
+            if (hardware) run_panel_bus(tick, stop, trace);
             else simulate(tick, stop);
 #else
             (void)hardware;
@@ -751,6 +908,7 @@ int run(bool hardware, const Protocol& protocol)
         Clock::time_point last_published{}, next_report{};
         std::vector<Command> commands;
         while (!interrupted && !ended.load()) {
+            drain_drive_trace(trace, protocol);
             commands.clear();
             if (!input.receive(commands) || interrupted || ended.load()
                 || !process(commands, controller, planner, outputs, buffer, protocol)) break;
@@ -783,6 +941,7 @@ int run(bool hardware, const Protocol& protocol)
 
     stop.store(true); // run_panel_bus always sends zero and disables during cleanup.
     bus.join();
+    if (!protocol_error) drain_drive_trace(trace, protocol);
     if (bus_error) std::rethrow_exception(bus_error);
     if (protocol_error) std::rethrow_exception(protocol_error);
     return interrupted ? 128 + interrupted : 0;

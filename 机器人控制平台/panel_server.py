@@ -14,6 +14,7 @@ import threading
 import time
 import webbrowser
 
+from ethercat_link import prepare_link
 from program import Program, MOTIONS, compile_program, check_io, point_text, number, needs_servo, preview_rows
 
 ROOT = Path(__file__).resolve().parent
@@ -68,6 +69,7 @@ class Panel:
         self.hardware = hardware
         self.lock = threading.RLock()
         self.process = None
+        self.linking = self.link_worker = None
         self.owner = None
         self.closing = False
         self.active_time = self.sample_time = 0.0
@@ -76,7 +78,8 @@ class Panel:
         self.command_id = 0
         self.pending = {}
         self.program = None
-        self.stopping = self.hold = None
+        self.stopping = self.hold = self.power = None
+        self.preparing = None
         self.outcome = {"active": False, "result": "idle"}
         self.sim_inputs = 0
         self.sample = None
@@ -92,30 +95,74 @@ class Panel:
                             "text": str(message)[:500], "level": level})
 
     def connect(self, client):
-        if self.process:
+        if self.owner is not None:
             if self.owner == client and not self.closing:
                 return
             raise ValueError("控制器正在使用或正在断开。")
-        binary = BINARY
-        if not binary.is_file():
+        if not BINARY.is_file():
             raise ValueError("缺少控制程序，请先运行对应平台的构建脚本。")
-        command = [str(binary), "--hardware" if self.hardware else "--simulate"]
-        if self.hardware and os.geteuid() != 0:
-            command = ["sudo", "-n", "--"] + command
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
-                                   bufsize=1, cwd=ROOT)
-        self.process, self.owner = process, client
-        self.stopping = self.hold = None
+        self.owner = client
+        self.stopping = self.hold = self.power = None
+        self.preparing = None
         self.outcome = {"active": False, "result": "idle"}
         self.sim_inputs = 0
         self.sample = None
         self.sample_time = 0.0
         self.pending.clear()
         self.active_time = time.monotonic()
-        self.connected_at = self.active_time
         self.command_epoch += 1
         self.closing = False
+        try:
+            if self.hardware:
+                self.note("正在检查 EtherCAT 主站和机器人专用网口。")
+                self.linking = threading.Event()
+                self.link_worker = threading.Thread(target=self.prepare_hardware,
+                                                    args=(self.linking,), daemon=True)
+                self.link_worker.start()
+            else:
+                self.start_engine()
+        except (OSError, RuntimeError):
+            self.linking = self.link_worker = self.owner = None
+            raise
+
+    def prepare_hardware(self, cancel):
+        def notify(text):
+            with self.lock:
+                self.expire_owner(time.monotonic())
+                if self.linking is cancel and not cancel.is_set():
+                    self.note(text)
+
+        # Keep the HTTP thread and the owner watchdog responsive during a cold boot.
+        try:
+            prepare_link(notify, cancel)
+            with self.lock:
+                self.expire_owner(time.monotonic())
+                if self.linking is cancel and not cancel.is_set() and not self.finished.is_set():
+                    self.start_engine()
+                    self.linking = self.link_worker = None
+        except (OSError, RuntimeError, ValueError) as exc:
+            with self.lock:
+                if not cancel.is_set():
+                    self.note(f"实机连接未启动。{exc}", "error")
+        finally:
+            with self.lock:
+                if self.linking is cancel:
+                    self.linking = self.link_worker = None
+                    if not self.process:
+                        self.owner = None
+                        self.closing = False
+                        if cancel.is_set():
+                            self.note("通信检查已取消，未启动控制内核。")
+
+    def start_engine(self):
+        command = [str(BINARY), "--hardware" if self.hardware else "--simulate"]
+        if self.hardware and os.geteuid() != 0:
+            command = ["sudo", "-n", "--"] + command
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                                   bufsize=1, cwd=ROOT)
+        self.process = process
+        self.connected_at = time.monotonic()
         self.note("连接实机控制器" if self.hardware else "连接本地模拟器")
         threading.Thread(target=self.read_stream, args=(process, False), daemon=True).start()
         threading.Thread(target=self.read_stream, args=(process, True), daemon=True).start()
@@ -155,12 +202,16 @@ class Panel:
                         self.note("控制器已断开" if not code else f"控制程序退出，返回码 {code}。请检查上一条诊断。", "error" if code else "info")
 
     def disconnect(self, reason):
-        if not self.process or self.closing:
+        if self.owner is None or self.closing:
             return
         self.finish("stopped")
-        self.stopping = self.hold = None
+        self.stopping = self.hold = self.power = None
+        self.preparing = None
         self.closing = True
         self.note(reason)
+        if self.linking is not None and not self.process:
+            self.linking.set()
+            return
         try:
             self.process.stdin.write("quit\n")
             self.process.stdin.flush()
@@ -172,8 +223,9 @@ class Panel:
             pass
 
     def expire_owner(self, now):
-        if self.process and now - self.active_time >= LEASE_SECONDS:
-            self.disconnect("操作页面失联，控制器正在退出并清零输出。")
+        if self.owner is not None and now - self.active_time >= LEASE_SECONDS:
+            self.disconnect("操作页面失联，取消通信检查。" if self.linking is not None
+                            else "操作页面失联，控制器正在退出并清零输出。")
 
     def watch(self):
         while not self.finished.wait(.25):
@@ -191,11 +243,12 @@ class Panel:
         with self.lock:
             now = time.monotonic()
             self.expire_owner(now)
-            if self.process and client == self.owner and not self.closing:
+            if self.owner is not None and client == self.owner and not self.closing:
                 self.active_time = now
             age = now - self.sample_time if self.sample_time else None
             return {"mode": "hardware" if self.hardware else "simulate",
-                    "connected": self.process is not None, "closing": self.closing,
+                    "connected": self.owner is not None, "closing": self.closing,
+                    "linking": self.linking is not None,
                     "owner": self.owner == client, "fresh": age is not None and age < STALE_SECONDS,
                     "age_ms": round(age * 1000) if age is not None else None,
                     "program": self.program_status(), "stopping": bool(self.stopping),
@@ -234,24 +287,44 @@ class Panel:
         # Reject older HTTP requests even if a release arrived before its hold.
         # The final ACK fences all preceding commands on this ordered stream.
         self.command_epoch += 1
+        waiting = (self.preparing is not None or self.power is not None
+                   or (self.sample or {}).get("phase") == "enabling"
+                   or (self.stopping or {}).get("power_off", False))
+        self.power = self.preparing = None
         running = bool(self.program or self.hold or self.stopping)
         self.finish("stopped")
         self.hold = None
         if op == "clear" and running:
             self.send("stop")
+        # Stop cancels pending power, but an ordinary motion stop keeps holding torque.
+        if waiting and op != "enable":
+            self.send("enable 0")
         ticket = self.send("enable 0" if op == "enable" else op)
-        self.stopping = {"ticket": ticket, "confirmed": False, "op": op}
+        self.stopping = {"ticket": ticket, "confirmed": False, "op": op,
+                         "power_off": waiting or op == "enable"}
 
     def handle_feedback(self, record):
         if self.stopping:
             op = self.stopping["op"]
-            if (self.stopping["confirmed"] and record["phase"] not in ("moving", "planning")
-                    and (op != "enable" or not record["enabled"])
+            if (self.stopping["confirmed"] and record["phase"] not in ("moving", "planning", "enabling")
+                    and (not self.stopping["power_off"] or (not record["enabled"]
+                         and record.get("drive", {}).get("stage", "off") == "off"))
                     and (op != "clear" or not record["outputs"])):
                 self.stopping = None
                 self.outcome = {"active": False, "result": "stopped"}
                 self.note({"enable": "已退使能", "clear": "输出已清零", "stop": "停止已确认"}[op])
             return
+        if self.hardware:
+            drive = record.get("drive", {})
+            stage = drive.get("stage")
+            if stage == "enabled" and self.power:
+                self.power = self.preparing = None
+                self.note("六轴已确认使能")
+            elif self.power and (stage in ("off", "disabling", "preparing")
+                                 or drive.get("ready_id") != self.power["ready_id"]):
+                self.note("使能确认通信中断或就绪状态改变，已取消使能。", "warning")
+                self.stop("enable")
+                return
         if self.hold and record["completed"] == self.hold["ticket"]:
             self.hold = None
             self.note("连续点动已结束，按住信号已中断。", "warning")
@@ -261,8 +334,13 @@ class Panel:
     def native_message(self, record):
         self.expire_owner(time.monotonic())
         kind = record["type"]
-        if kind == "event":
+        if kind in ("event", "servo"):
             self.note(record["text"], record.get("level", "info"))
+            if kind == "servo":
+                try:
+                    print(self.events[-1]["time"], record["text"], flush=True)
+                except (OSError, ValueError):
+                    pass  # The browser log remains available if the terminal closed.
         elif kind == "ack":
             ticket = record["id"]
             if ticket not in self.pending:
@@ -275,7 +353,10 @@ class Panel:
                     self.disconnect("停止指令未被接受，正在关闭控制器。")
                 return
             if not record["ok"]:
-                if self.hold and self.hold["ticket"] == ticket:
+                if ticket == self.preparing or (self.power and ticket == self.power["ticket"]):
+                    self.note(record["message"], "error")
+                    self.stop("enable")
+                elif self.hold and self.hold["ticket"] == ticket:
                     self.hold = None
                     self.note(record["message"], "error")
                 elif self.program and self.program.ack == ticket:
@@ -318,7 +399,7 @@ class Panel:
             if op == "connect":
                 self.connect(client)
                 return
-            if not self.process or self.owner != client:
+            if self.owner is None or self.owner != client:
                 raise ValueError("此页面尚未取得控制权。")
             if op == "disconnect":
                 self.disconnect("操作员断开连接")
@@ -327,14 +408,23 @@ class Panel:
                 raise ValueError("控制器正在断开。")
             self.active_time = now
             if op in ("stop", "clear") or (op == "enable" and data.get("on") is False):
-                self.stop(op)
+                if self.linking is not None:
+                    self.disconnect("操作员已取消本次连接。")
+                else:
+                    self.stop(op)
                 return
+            if self.linking is not None:
+                raise ValueError("正在准备通信，请等待首帧反馈。")
             if self.stopping:
                 raise ValueError("正在等待停止确认。")
             if data.get("command_epoch") != self.command_epoch:
                 raise ValueError("控制状态已改变，请按当前页面重新操作。")
             if not self.sample_time or now - self.sample_time >= STALE_SECONDS:
                 raise ValueError("等待有效的控制器反馈。")
+            if op == "keep_enable":
+                if self.power and data.get("token") == self.power["token"]:
+                    self.send(f"keep_enable {self.power['ticket']}")
+                return
             if op == "keep":
                 if self.hold and data.get("token") == self.hold["token"]:
                     self.send(f"keep {self.hold['ticket']}")
@@ -356,8 +446,26 @@ class Panel:
                 return
             if self.program:
                 raise ValueError("已有指令在执行，请等待完成或停止。")
+            drive = self.sample.get("drive", {})
             if op == "enable" and data.get("on") is True:
-                self.send("enable 1")
+                if self.hardware:
+                    if data.get("reset") is not True:
+                        raise ValueError("请刷新实机页面并明确确认复位和准备。")
+                    if drive.get("stage") != "off" or self.preparing or self.sample["enabled"]:
+                        raise ValueError("请等驱动退使能完成，或检查实机内核版本。")
+                    self.preparing = self.send("enable 1")
+                    self.note("已请求六轴复位并准备，等待反馈。就绪后单击「确认使能」。")
+                else:
+                    self.send("enable 1")
+            elif op == "confirm_enable":
+                key, token = data.get("ready_id"), data.get("token")
+                if (not self.hardware or not self.preparing or self.power
+                        or drive.get("stage") != "ready" or type(key) is not int or key <= 0
+                        or drive.get("ready_id") != key or not isinstance(token, str) or not 0 < len(token) <= 80):
+                    raise ValueError("就绪状态已改变，请重新确认。")
+                ticket = self.send(f"confirm_enable {key}")
+                self.power = {"ticket": ticket, "ready_id": key, "token": token}
+                self.note("已收到使能确认，等待六轴上电反馈。再次点击可取消。")
             elif op == "out":
                 check_io(data)
                 if not self.sample["io_ready"]:
@@ -377,7 +485,8 @@ class Panel:
                 self.note("连续点动 " + (f"J{axis+1}" if kind == "JOINT" else "XYZABC"[axis])
                           + (" +" if sign > 0 else " −"))
             elif op == "run":
-                if self.sample["phase"] not in ("idle", "disabled"):
+                if (self.preparing or self.power or self.sample["phase"] not in ("idle", "disabled")
+                        or drive.get("stage") == "disabling"):
                     raise ValueError("请等待控制器空闲。")
                 if needs_servo(steps) and not self.sample["enabled"]:
                     raise ValueError("含运动的程序需要先使能伺服。")
@@ -387,10 +496,12 @@ class Panel:
                 raise ValueError("操作无效或当前状态不支持此操作。")
 
     def close(self):
-        self.finished.set()
         with self.lock:
+            self.finished.set()
             self.disconnect("服务关闭")
-            proc = self.process
+            proc, worker = self.process, self.link_worker
+        if worker:
+            worker.join(timeout=5)
         if proc:
             proc.wait()
 

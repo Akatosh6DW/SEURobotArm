@@ -147,3 +147,32 @@ header{z-index:40}
   .axis{grid-template-columns:28px minmax(80px,1.2fr) 1fr 1fr;gap:5px}.axis strong{font-size:14px}
   .quick-teach .title{gap:3px}.keyrow{gap:3px}#quickPorts{gap:6px}#quickPorts button{font-size:12px}
   .headbuttons{gap:5px}.headbuttons button{padding:6px}.title{gap:7px}#dlg{padding:15px}}
+
+/* Physical drive feedback and the enable toggle. */
+#servoPanel{margin-bottom:var(--gap)}
+#servoPanel .title{margin-bottom:10px}
+#servoStage{color:var(--teal)}
+#confirmEnable{min-width:8em;touch-action:manipulation;user-select:none}
+.servo-axes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:6px}
+.servo-axis{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;
+  padding:6px 10px;border:1px solid #e5ebf2;border-radius:8px;font-variant-numeric:tabular-nums}
+.servo-axis code{font:13px var(--mono)}
+.servo-axis.waiting{background:#fff4d9;border-color:#fae5b2}
+@media(max-width:940px){.servo-axes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:470px){.servo-axes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#servoComms{border-top:1px solid var(--border);margin-top:12px;padding-top:8px}
+#servoComms summary{width:fit-content;padding:3px 0;cursor:pointer;color:var(--teal);font-weight:650}
+#servoComms .hint{margin:4px 0 8px}
+.servo-comms-scroll{max-width:100%;overflow-x:auto;border:1px solid var(--border);border-radius:8px}
+.servo-comms-table{width:100%;border-spacing:0;white-space:nowrap;font-size:12px}
+.servo-comms-table :is(th,td){padding:5px 9px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.servo-comms-table tbody tr:last-child>*{border-bottom:0}
+.servo-comms-table thead{color:#48647c;background:#f5f8fa}
+.servo-comms-table th:first-child{position:sticky;left:0;background:#f5f8fa;border-right:1px solid var(--border)}
+.servo-comms-table code{font-family:var(--mono)}
+.servo-comms-table :is(th code,td small){display:block}
+.servo-comms-table td small{color:var(--muted);font-size:11px}
+.servo-comms-table td.mismatch{background:#fff4d9;color:#833c08}
+.servo-comms-table td.mismatch small{color:inherit}
+.servo-comms-table td.no-readback{color:var(--muted)}
+.servo-comms-table td.no-readback code{font-family:inherit}

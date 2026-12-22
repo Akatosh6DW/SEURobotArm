@@ -23,14 +23,14 @@ constexpr std::int64_t ns_per_second = 1000000000;
 constexpr std::int64_t period_ns = 1000000;
 constexpr std::int64_t max_lateness_ns = 2 * period_ns;
 constexpr std::int64_t bus_timeout_ns = 35 * ns_per_second;
-constexpr std::int64_t enable_hold_ns = 2 * ns_per_second;
-constexpr std::int64_t enable_timeout_ns = 4 * ns_per_second;
 constexpr std::int64_t disable_hold_ns = 100 * period_ns;
 constexpr std::int64_t disable_timeout_ns = 2 * ns_per_second;
 constexpr std::int64_t following_limit = 7282; // About 5 degrees, as in experiment 2.
 constexpr std::int64_t step_limit = 73; // About 50 degrees per second at 1 ms.
 
 constexpr std::uint16_t disable_voltage = 0x0000;
+constexpr std::uint16_t fault_reset = 0x0080;
+constexpr std::int64_t lab_step_ns = 2 * ns_per_second;
 constexpr std::uint16_t shutdown = 0x0006;
 constexpr std::uint16_t switch_on = 0x0007;
 constexpr std::uint16_t enable_operation = 0x000f;
@@ -73,8 +73,24 @@ struct AxisOffsets {
 struct Feedback {
     Frame actual{};
     std::array<std::uint16_t, axis_count> status{};
-    bool all_csp = true;
-    bool fault = false;
+    std::array<std::int8_t, axis_count> mode{};
+    bool following_error = false;
+
+    unsigned fault_axes() const
+    {
+        unsigned mask = 0;
+        for (std::size_t i = 0; i < status.size(); ++i)
+            if (status[i] & fault_bit) mask |= 1u << i;
+        return mask;
+    }
+
+    bool all_csp() const
+    {
+        for (const auto value : mode) {
+            if (value != csp_mode) return false;
+        }
+        return true;
+    }
 
     bool all_in_state(std::uint16_t expected) const
     {
@@ -136,6 +152,8 @@ public:
 
     ec_master_t* master() const { return master_.get(); }
     ec_domain_t* domain() const { return domain_; }
+    ec_slave_config_t* axis_config(std::size_t axis) const { return slaves_[axis]; }
+    const std::array<std::int8_t,axis_count>& sent_modes() const { return sent_modes_; }
     std::uint8_t* process_data() const { return data_; }
 
     void receive(std::int64_t now)
@@ -180,10 +198,9 @@ public:
             sample.actual[axis] = EC_READ_S32(&position);
             sample.status[axis] = EC_READ_U16(&word);
 
-            const bool csp = EC_READ_S8(data_ + offset.displayed_mode) == csp_mode;
-            sample.all_csp = sample.all_csp && csp;
-            sample.fault = sample.fault || (sample.status[axis] & fault_bit)
-                || (csp && (sample.status[axis] & csp_following_error_bit));
+            sample.mode[axis] = EC_READ_S8(data_ + offset.displayed_mode);
+            const bool csp = sample.mode[axis] == csp_mode;
+            sample.following_error |= csp && (sample.status[axis] & csp_following_error_bit);
         }
         return sample;
     }
@@ -199,8 +216,13 @@ public:
                 std::uint32_t position;
                 EC_WRITE_S32(&position, command.position[axis]);
                 std::memcpy(data_ + offset.target_position, &position, sizeof(position));
-                EC_WRITE_S8(data_ + offset.requested_mode, csp_mode);
+                // As in the lab controller, request CSP at switch-on, with the
+                // position target already aligned to the measured encoders.
+                if (control == switch_on || control == enable_operation) {
+                    EC_WRITE_S8(data_ + offset.requested_mode, csp_mode);
+                }
             }
+            sent_modes_[axis] = EC_READ_S8(data_ + offset.requested_mode);
         }
         ecrt_master_sync_reference_clock(master_.get());
         ecrt_master_sync_slave_clocks(master_.get());
@@ -221,6 +243,7 @@ private:
     std::uint8_t* data_ = nullptr;
     std::array<ec_slave_config_t*, axis_count> slaves_{};
     std::array<AxisOffsets, axis_count> offsets_{};
+    std::array<std::int8_t,axis_count> sent_modes_{};
 };
 
 // Raise only the cyclic thread's priority when permitted by the host.
@@ -283,20 +306,6 @@ inline bool within_counts(const Frame& a, const Frame& b, std::int64_t limit)
     }
     return true;
 }
-
-struct EnableStage {
-    std::uint16_t control;
-    std::uint16_t expected_state;
-    bool require_csp;
-    const char* timeout_message;
-};
-
-constexpr EnableStage enable_stages[] = {
-    {shutdown, ready_to_switch_on, false, "Servos did not reach ready-to-switch-on."},
-    {switch_on, switched_on, true, "Servos did not switch on in CSP mode."},
-    {enable_operation, operation_enabled, true, "Servos did not enable operation in CSP mode."},
-};
-constexpr std::size_t enable_stage_count = sizeof(enable_stages) / sizeof(enable_stages[0]);
 
 } // namespace lab3_servo
 

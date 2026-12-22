@@ -38,9 +38,234 @@ function select(choices, value) {
   for(const [key,label] of choices) n.add(new Option(label,key));
   n.value=String(value??"");return n;
 }
+const driveStages = {
+  off:["未使能","点击「复位并准备」会向六轴发送一次 0x0080。请先核实故障原因已排除。"],
+  resetting:["故障复位","已发送 0x0080，约 2 秒后检查六轴反馈。可随时取消。"],
+  preparing:["等待六轴就绪","驱动达到就绪状态后可以确认使能。等待期间可随时取消。",0x0021],
+  ready:["六轴已就绪","单击「确认使能」开始上电。使能过程中可再次点击取消。",0x0021],
+  switching:["正在上电","等待六轴上电并进入 CSP。请保持窗口在前台，再次点击可取消。",0x0023],
+  enabling:["正在使能","等待六轴反馈使能成功。请保持窗口在前台，再次点击可取消。",0x0027],
+  enabled:["已使能","再次点击「退使能」可关闭伺服。运动需另行操作。"],
+  disabling:["正在退使能","等待退使能完成。"]
+};
+const confirmEnable = el("confirmEnable");
+const servoTiles = joints.map(axis=>{
+  const tile=part("div",null,"servo-axis");
+  const word=part("code","—"),mode=part("code","—");
+  tile.append(part("b",axis),word,mode);
+  el("servoAxes").append(tile);
+  return {tile,word,mode};
+});
+const servoComms = el("servoComms"), servoCommsBody = el("servoCommsRows");
+const sdoStates = {pending:"等待读取",timeout:"超时",error:"读取失败",unavailable:"不可用",stale:"已过期"};
+const hexWord = value=>"0x"+value.toString(16).toUpperCase().padStart(4,"0");
+let servoCommsRows=[];
+let enableSession=null;
+let usedReadyId=null;
+
+function activeDrive(){
+  return state.mode==="hardware"?sample()?.drive:null;
+}
+
+function commsCell(row,readback=false){
+  const cell=row.insertCell();
+  cell.append(part("code"));
+  if(readback)cell.append(part("small"));
+  return cell;
+}
+
+function renderCommsValue(cell,text){
+  const value=cell.firstChild;
+  if(value.textContent!==text)value.textContent=text;
+}
+
+function renderSdo(cell,reading,format,sent){
+  const ok=reading?.state==="ok"&&Number.isInteger(reading.value);
+  const mismatch=ok&&Number.isInteger(sent)&&reading.value!==sent;
+  const age=Number.isFinite(reading?.age_ms)&&reading.age_ms>=0?reading.age_ms+" ms":"时间未知";
+  const detail=ok?(mismatch?age+" · 不一致":age):"";
+  renderCommsValue(cell,ok?format(reading.value):
+    Object.hasOwn(sdoStates,reading?.state)?sdoStates[reading.state]:sdoStates.unavailable);
+  if(cell.lastChild.textContent!==detail)cell.lastChild.textContent=detail;
+  cell.classList.toggle("mismatch",mismatch);
+  cell.classList.toggle("no-readback",!ok);
+}
+
+function renderDriveDiagnostics(drive,hasSample){
+  const supported=Array.isArray(drive?.sdo)&&drive.sdo.length===joints.length;
+  const message=el("servoCommsMessage");
+  const text=supported?"":hasSample?"当前实机内核未提供 PDO / SDO 诊断。":
+    "等待实机实时反馈。";
+  if(message.textContent!==text)message.textContent=text;
+  message.hidden=supported;
+  el("servoCommsData").hidden=!supported;
+
+  if(!supported||!servoComms.open){
+    if(servoCommsRows.length){
+      servoCommsBody.replaceChildren();
+      servoCommsRows=[];
+    }
+    return;
+  }
+  if(!servoCommsRows.length)servoCommsRows=joints.map(axis=>{
+    const row=servoCommsBody.insertRow();
+    const label=part("th",axis);
+    label.scope="row";
+    row.append(label);
+    return {
+      controlPdo:commsCell(row),controlSdo:commsCell(row,true),status:commsCell(row),
+      modePdo:commsCell(row),modeSdo:commsCell(row,true),mode:commsCell(row),fault:commsCell(row,true)
+    };
+  });
+  const control=drive.pdo;
+  servoCommsRows.forEach(({controlPdo,controlSdo,status,modePdo,modeSdo,mode,fault},i)=>{
+    const readings=drive.sdo[i], modeCmd=drive.mode_cmd?.[i];
+    const statusWord=drive.status?.[i], actualMode=drive.modes?.[i];
+    renderCommsValue(controlPdo,Number.isInteger(control)?hexWord(control):"—");
+    renderSdo(controlSdo,readings?.control,hexWord,control);
+    renderCommsValue(status,Number.isInteger(statusWord)?hexWord(statusWord):"—");
+    renderCommsValue(modePdo,Number.isInteger(modeCmd)?String(modeCmd):"—");
+    renderSdo(modeSdo,readings?.mode,String,modeCmd);
+    renderCommsValue(mode,Number.isInteger(actualMode)?String(actualMode):"—");
+    renderSdo(fault,readings?.error,hexWord);
+  });
+}
+servoComms.addEventListener("toggle",()=>renderDriveDiagnostics(activeDrive(),state.mode==="hardware"&&!!sample()));
+
+function canConfirmEnable(drive){
+  return state.owner&&!sample()?.enabled&&drive?.stage==="ready"&&Number.isSafeInteger(drive.ready_id)&&
+    drive.ready_id>0&&drive.ready_id!==usedReadyId&&!document.hidden&&!el("dlg").open&&
+    !state.stopping&&!pendingAction()&&!busy()&&!enableSession;
+}
+
+// Only a fresh click starts a session. Neither polling nor a late HTTP response
+// may restart it once the operator has cancelled or the drive has changed state.
+function clearEnableSession(){
+  if(!enableSession)return;
+  clearInterval(enableSession.timer);
+  enableSession=null;
+}
+function cancelPendingEnable(){
+  if(!enableSession)return;
+  clearEnableSession();
+  if(state.owner&&!state.closing&&!sample()?.enabled)void act("enable",{on:false});
+}
+
+async function toggleEnable(){
+  if(!state.owner||state.closing||confirmEnable.disabled)return;
+  const drive=activeDrive();
+  if(enableSession||sample()?.enabled||["switching","enabling","enabled"].includes(drive?.stage)){
+    confirmEnable.disabled=true;
+    confirmEnable.textContent="正在退使能";
+    return act("enable",{on:false});
+  }
+  if(!canConfirmEnable(drive))return;
+  const session=enableSession={readyId:drive.ready_id,progressed:false};
+  usedReadyId=session.readyId;
+  const auth={token:uid(),command_epoch:state.command_epoch};
+  renderDrive(sample(),state.owner);
+  try {
+    await request("action",{op:"confirm_enable",ready_id:session.readyId,...auth},1500);
+    if(enableSession!==session)return;
+  } catch(error) {
+    if(enableSession===session){
+      cancelPendingEnable();
+      notify(error.message,true);
+    }
+    return;
+  }
+  // The active page renews the existing command only until enabled feedback.
+  let pending=false;
+  session.timer=setInterval(async()=>{
+    if(enableSession!==session||pending)return;
+    pending=true;
+    try {
+      await request("action",{op:"keep_enable",...auth},350);
+    } catch {
+      if(enableSession===session){
+        cancelPendingEnable();
+        notify("使能确认通信中断，已请求取消。",true);
+      }
+    } finally {
+      pending=false;
+    }
+  },100);
+}
+
+confirmEnable.addEventListener("click",toggleEnable);
+confirmEnable.addEventListener("keydown",e=>{
+  if(e.repeat&&(e.key==="Enter"||e.code==="Space"))e.preventDefault();
+});
+window.addEventListener("blur",cancelPendingEnable);
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)cancelPendingEnable();
+});
+
+function renderDrive(s,owner){
+  const power=el("power");
+  const real=state.mode==="hardware";
+  const drive=real?s?.drive:null;
+  const stage=drive?.stage;
+  const description=Object.hasOwn(driveStages,stage)?driveStages[stage]:null;
+  if(enableSession){
+    if(s?.enabled||stage==="enabled"||!owner||state.stopping)clearEnableSession();
+    else if(!description||drive.ready_id!==enableSession.readyId)cancelPendingEnable();
+    else if(stage==="switching"||stage==="enabling")enableSession.progressed=true;
+    else if(stage!=="ready"||enableSession.progressed)cancelPendingEnable();
+  }
+  if(!state.connected)usedReadyId=null;
+  el("servoPanel").hidden=!real;
+  renderDriveDiagnostics(drive,real&&!!s);
+  const feedback=el("servoFeedback");
+  const hasFeedback=valid6(drive?.status)&&valid6(drive?.modes);
+  if(!hasFeedback&&!feedback.hidden)servoTiles.forEach(({tile,word,mode})=>{
+    tile.classList.remove("waiting");
+    word.textContent=mode.textContent="—";
+  });
+  feedback.hidden=!hasFeedback;
+  if(!real){
+    power.disabled=!owner||!s;
+    power.textContent=s?.enabled||s?.phase==="enabling"?"退使能":"使能伺服";
+    return;
+  }
+  power.textContent=s?.enabled?"退使能":stage==="off"||!description?"复位并准备":
+    stage==="disabling"?"正在退使能":"取消使能";
+  power.disabled=!owner||!description||stage==="disabling"||
+    (stage==="off"&&(pendingAction()||busy()));
+  const pending=!!enableSession||stage==="switching"||stage==="enabling";
+  // A motion stop alone leaves the enabled drives holding their target.
+  const disabling=stage==="disabling"||(state.stopping&&!s?.enabled);
+  confirmEnable.hidden=!(pending||stage==="ready"||stage==="enabled"||stage==="disabling");
+  confirmEnable.disabled=!owner||disabling||(!pending&&!s?.enabled&&!canConfirmEnable(drive));
+  const label=disabling?"正在退使能":s?.enabled?"退使能":pending?"取消使能":"确认使能";
+  if(confirmEnable.textContent!==label)confirmEnable.textContent=label;
+  el("servoStage").textContent=description?.[0]||"";
+  let hint=description?.[1]||(s?"当前实机内核缺少使能诊断，请更新内核并重启控制服务。":"连接控制器后显示六轴反馈。");
+  if(state.linking)hint="正在检查主站、网线和 8 个从站。可随时取消，详细进度见运行记录。";
+  if(stage==="ready"&&enableSession)hint="已请求上电，等待驱动反馈。再次点击可取消。";
+  if(hasFeedback){
+    const expected=description?.[2];
+    const requireCsp=stage==="switching"||stage==="enabling";
+    const missing=[];
+    servoTiles.forEach(({tile,word,mode},i)=>{
+      const status=drive.status[i];
+      const waiting=expected!==undefined&&
+        ((status&0x006f)!==expected||(requireCsp&&drive.modes[i]!==8));
+      if(waiting)missing.push(joints[i]);
+      tile.classList.toggle("waiting",waiting);
+      word.textContent=hexWord(status);
+      mode.textContent=String(drive.modes[i]);
+    });
+    if(missing.length)hint+=" 未就绪轴 "+missing.join("、")+"。";
+  }
+  const hintNode=el("servoHint");
+  if(hintNode.textContent!==hint)hintNode.textContent=hint;
+}
+
 let resolveConfirm=null;
 function dialog(title,...content){
   manual?.cancel();
+  cancelPendingEnable();
   if(el("dlg").open)closeDialog();
   el("dialogTitle").textContent=title;el("content").replaceChildren(...content);el("dialogActions").replaceChildren();
   document.querySelector("main").inert=document.querySelector(".navband").inert=true;
@@ -82,7 +307,10 @@ async function request(path,payload,ms=3000) {
 }
 async function act(op,params={}){
   const urgent=["stop","disconnect","clear"].includes(op)||(op==="enable"&&!params.on);
-  if(urgent)manual?.cancel(false);
+  if(urgent){
+    manual?.cancel(false);
+    clearEnableSession();
+  }
   if(!urgent&&pendingAction())return;
   sending++;
   try {
@@ -200,8 +428,21 @@ el("reference").onclick=()=>{
   const img=part("img");img.src="/dh-reference.jpg";img.alt="课程机械臂尺寸图";
   dialog("实验二 · 机械臂尺寸",img,part("p","按课程改进 DH 模型计算基座到法兰的位姿。工具尖端偏移未计入。","hint"));
 };
-el("connect").onclick=()=>act(state.connected?"disconnect":"connect");
-el("power").onclick=()=>act("enable",{on:!(sample()?.enabled||sample()?.phase==="enabling")});
+el("connect").onclick=async()=>{
+  if(state.connected)return act("disconnect");
+  if(state.mode==="hardware"&&!await askConfirm("连接前将检查机器人专用网口，必要时启动 EtherCAT 主站。接管 8 个从站时，MSC 和末端模块输出可能归零。请确认工具和工件已支撑，现场允许连接。"))return;
+  if(!state.connected)return act("connect");
+};
+el("power").onclick=async()=>{
+  if(state.mode!=="hardware")return act("enable",{on:!(sample()?.enabled||sample()?.phase==="enabling")});
+  const drive=activeDrive();
+  if(!drive||!Object.hasOwn(driveStages,drive.stage)||drive.stage==="disabling")return;
+  if(drive.stage!=="off"||sample()?.enabled)return act("enable",{on:false});
+  const epoch=state.command_epoch;
+  if(!await askConfirm("将发送一次六轴故障复位（0x0080），再进入准备阶段。请确认故障原因已排除、人员已离开运动范围。六轴就绪后，需单击「确认使能」才会上电。"))return;
+  if(epoch!==state.command_epoch||!state.owner||activeDrive()?.stage!=="off")return;
+  return act("enable",{on:true,reset:true});
+};
 el("stop").onclick=()=>act("stop");el("clear").onclick=()=>act("clear");
 el("pause").onclick=()=>act(state.program?.paused?"resume":"pause");el("next").onclick=()=>act("step");
 el("last").onclick=()=>changePage("history");
@@ -385,12 +626,13 @@ function render(){
   const s=sample(),owner=state.owner&&!state.closing,program=state.program;
   const real=state.mode==="hardware";
   el("mode").textContent=real?"实机控制":state.mode?"本地模拟":"服务离线";el("mode").classList.toggle("real",real);
-  el("phase").textContent=state.closing?"断开中":!state.connected?"未连接":!state.sample?"等待反馈":!s?"反馈过期":phases[s.phase]||s.phase;
+  el("phase").textContent=state.closing?"断开中":!state.connected?"未连接":state.linking?"检查通信":!state.sample?"等待反馈":!s?"反馈过期":phases[s.phase]||s.phase;
   el("phase").classList.toggle("live",!!s);el("age").textContent=s?`${real?"编码器":"模拟"}反馈 · ${state.age_ms} ms`:"暂无实时读数";
-  el("connect").textContent=state.connected?(state.owner?"断开":"只读"):"连接";
+  el("connect").textContent=state.connected?(state.owner?(state.linking?"取消连接":"断开"):"只读"):"连接";
   el("connect").disabled=!state.mode||!!state.closing||!!(state.connected&&!owner);
-  el("power").disabled=!owner||!s;el("power").textContent=s?.enabled||s?.phase==="enabling"?"退使能":"使能伺服";
-  el("stop").disabled=el("clear").disabled=!owner;
+  renderDrive(s,owner);
+  el("stop").disabled=!owner;
+  el("clear").disabled=!owner||!!state.linking;
   const locked=!canEdit();
   for(const n of document.querySelectorAll("#toolbox,.inspector,.tree>.title,#routineBar,#projectName,#example,#library"))n.inert=locked;
   for(const id of ["teachPoint","capture","teachJ","teachL"])el(id).disabled=locked||!s;
@@ -461,6 +703,7 @@ async function poll(){
   finally{setTimeout(poll,150);render();}
 }
 window.addEventListener("pagehide",()=>{
+  clearEnableSession();
   if(state.owner)fetch("/api/action",{method:"POST",headers,body:JSON.stringify({op:"disconnect"}),keepalive:true}).catch(()=>{});
 });
 let drawingReady=false;

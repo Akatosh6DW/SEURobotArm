@@ -20,6 +20,43 @@
 <div id="toast" role="status" hidden></div>
 <main class="wrap">
   <div id="sessionInfo" role="status" hidden></div>
+  <section id="servoPanel" class="card" aria-labelledby="servoHeading" hidden>
+    <div class="title">
+      <div>
+        <h2 id="servoHeading">伺服使能 <span id="servoStage"></span></h2>
+        <p id="servoHint" class="hint" role="status"></p>
+      </div>
+      <button class="primary" type="button" id="confirmEnable" aria-describedby="servoHint" hidden disabled>确认使能</button>
+    </div>
+    <div id="servoFeedback" hidden>
+      <p class="hint">六轴状态字 0x6041 · 实际模式 0x6061</p>
+      <div id="servoAxes" class="servo-axes"></div>
+    </div>
+    <details id="servoComms">
+      <summary>通信诊断 · PDO / SDO</summary>
+      <p id="servoCommsMessage" class="hint"></p>
+      <div id="servoCommsData" hidden>
+        <p id="servoCommsHint" class="hint">PDO 为最近输出，SDO 为异步回读。毫秒数表示回读距今的时间。</p>
+        <div class="servo-comms-scroll" role="region" aria-label="六轴 PDO 与 SDO 对照表" tabindex="0">
+          <table class="servo-comms-table" aria-describedby="servoCommsHint">
+            <thead>
+              <tr>
+                <th scope="col">轴</th>
+                <th scope="col"><code>0x6040</code> 控制字 PDO</th>
+                <th scope="col"><code>0x6040</code> 控制字 SDO</th>
+                <th scope="col"><code>0x6041</code> 状态字</th>
+                <th scope="col"><code>0x6060</code> 模式请求 PDO</th>
+                <th scope="col"><code>0x6060</code> 模式请求 SDO</th>
+                <th scope="col"><code>0x6061</code> 实际模式</th>
+                <th scope="col"><code>0x603F</code> 故障码 SDO</th>
+              </tr>
+            </thead>
+            <tbody id="servoCommsRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </section>
   <div class="runbar" id="runbar" hidden><b id="runstate"></b><progress id="progress" max="1"></progress><button id="pause">本步后暂停</button><button id="next">单步</button></div>
   <div id="teach" class="page">
     <div class="teach-grid">

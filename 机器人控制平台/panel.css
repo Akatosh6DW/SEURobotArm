@@ -147,3 +147,11 @@ header{z-index:40}
   .axis{grid-template-columns:28px minmax(80px,1.2fr) 1fr 1fr;gap:5px}.axis strong{font-size:14px}
   .quick-teach .title{gap:3px}.keyrow{gap:3px}#quickPorts{gap:6px}#quickPorts button{font-size:12px}
   .headbuttons{gap:5px}.headbuttons button{padding:6px}.title{gap:7px}#dlg{padding:15px}}
+
+.vision-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:24px}
+#vFrame{display:block;width:auto;max-width:100%;max-height:62vh;margin:auto;background:#e9eff3;border-radius:9px;cursor:crosshair}
+.vision-tools{display:grid;align-content:start;gap:14px}
+.vision-tools h3,.vision-tools p{margin:0}
+#vColor{height:34px;width:48px;padding:3px;cursor:pointer}
+#vResults{font:13px/1.9 var(--mono);white-space:pre;overflow:auto;max-height:230px}
+@media(max-width:850px){.vision-grid{grid-template-columns:1fr}}

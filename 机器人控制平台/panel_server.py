@@ -440,6 +440,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/panel.js": ("panel.js", "text/javascript"),
                   "/robot_view.js": ("robot_view.js", "text/javascript"),
                   "/drawing.css": ("drawing.css", "text/css"),
+                  "/vision.js": ("vision.js", "text/javascript"),
                   "/drawing.js": ("drawing.js", "text/javascript"),
                   "/editor.css": ("editor.css", "text/css"),
                   "/projects.js": ("projects.js", "text/javascript"),

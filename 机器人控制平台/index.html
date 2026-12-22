@@ -5,6 +5,7 @@
 <meta name="panel-key" content="__PANEL_KEY__"><title>六轴机器人控制台</title>
 <link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/drawing.css"><link rel="stylesheet" href="/editor.css">
 <script defer src="/robot_view.js"></script><script defer src="/drawing.js"></script><script defer src="/editor.js"></script><script defer src="/projects.js"></script><script defer src="/manual.js"></script><script defer src="/panel.js"></script>
+<script defer src="/vision.js"></script>
 </head>
 <body>
 <header><div class="wrap head">
@@ -71,6 +72,26 @@
     </div>
   </div>
   <div id="drawing" class="page" hidden></div>
+  <div id="vision" class="page" hidden>
+    <section class="card">
+      <div class="title"><h2>视觉定位</h2><div class="row">
+        <button id="vDemo">示例图</button><button id="vImport">导入图片</button>
+        <input id="vFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <button id="vCamera" class="primary">开启摄像头</button>
+      </div></div>
+      <div class="vision-grid">
+        <div><canvas id="vFrame" aria-label="点击画面选取目标颜色"></canvas>
+          <p id="vSource" class="hint" role="status"></p></div>
+        <div class="vision-tools">
+          <label class="row">目标颜色 <input id="vColor" type="color" value="#dc4736"> 点击画面取色</label>
+          <label class="field">颜色容差 <output id="vToleranceText"></output><input type="range" id="vTolerance" min="0" max="200" value="75"></label>
+          <label class="field">最小面积（像素）<input type="number" id="vArea" min="1" max="307200" value="100"></label>
+          <h3 id="vCount"></h3><div id="vResults"></div>
+          <p class="hint">以处理画面左上角为原点，向右为 X 正向，向下为 Y 正向。偏移量相对画面中心，单位为像素。仅供观察，不触发运动或 I/O。</p>
+        </div>
+      </div>
+    </section>
+  </div>
   <div id="io" class="page" hidden>
     <section class="card"><div class="title"><h2>数字输出 <span>DO</span></h2><button id="clear" class="danger">全部关闭</button></div><div class="ports" id="outputs"></div>
     <p class="hint">显示最近发送的指令。DO0 / DO1 和 DO4 / DO5 分别互锁，换向间隔至少 50 ms。全部关闭同时取消正在执行的程序。</p></section>

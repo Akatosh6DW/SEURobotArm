@@ -146,6 +146,7 @@ function changePage(id){
   if(pageId!==id)manual?.cancel();
   for(const n of document.querySelectorAll(".page"))n.hidden=n.id!==id;
   for(const n of el("nav").children)n.classList.toggle("active",n.dataset.page===id);
+  if(pageId==="vision" && id!=="vision")window.stopVision?.();
   pageId=id;
   if(id==="library")library();
   if(id==="teach")manual.update();
@@ -158,6 +159,7 @@ const pages=[
   ["library","点位与路线","M4 5h12a4 4 0 1 1 0 8H8a3 3 0 1 0 0 6h12M6 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0M22 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
   ["flow","流程编程","M3 3h7v6H3zM14 15h7v6h-7zM6 9v9h8m-3-3 3 3-3 3M14 5h6m-3-3v6"],
   ["drawing","手绘路径","M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4M13 21h8"],
+  ["vision","视觉定位","M3 6h4l2-3h6l2 3h4v14H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"],
   ["io","数字 I/O","M5 3v7m0 4v7M12 3v11m0 4v3M19 3v3m0 4v11M3 10h4v4H3zM10 14h4v4h-4zM17 6h4v4h-4z"],
   ["history","运行记录","M3 12a9 9 0 1 0 3-6L3 9m0-5v5h5m4-2v5l4 2"]
 ];

@@ -4,6 +4,7 @@ from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -31,16 +32,28 @@ def preview(data, sample):
     if not sample:
         raise ValueError("预览需要读取当前关节角。")
     motions, trace = [], []
+    wait_ms = 0.0
+    input_waits = unbounded = 0
     total = 0
     for r, label in preview_rows(compile_program(data), sample):
+        if r["type"] == "WAIT":
+            wait_ms += r["ms"]
+            if not math.isfinite(wait_ms):
+                raise ValueError("累计等待时长过大，请检查等待指令。")
+        elif r["type"] == "WAITDI":
+            input_waits += 1
+            if not r["timeout"]:
+                unbounded += 1
         trace.append(label)
         if r["type"] in MOTIONS:
             total += len(r["values"])
             if total > 100000 or len(motions) >= 2000:
                 raise ValueError("单次预览最多 10 万路点或 2000 段运动，请分段预览。")
             motions.append((r["line"], r))
+    result = {"paths": [], "trace": trace, "waitMs": wait_ms,
+              "inputWaits": input_waits, "unboundedWaits": unbounded}
     if not motions:
-        return {"paths": [], "trace": trace}
+        return result
     lines = [point_text([sample["q"]])]
     for _, r in motions:
         values = r["values"]
@@ -60,7 +73,8 @@ def preview(data, sample):
         raise ValueError(f"第 {index} 行 {r['type']} · " + (proc.stderr.strip() or "预览失败。"))
     for path, (index, row) in zip(paths, motions):
         path.update(index=index, id=row["id"], type=row["type"])
-    return {"paths": paths, "trace": trace}
+    result["paths"] = paths
+    return result
 
 
 class Panel:

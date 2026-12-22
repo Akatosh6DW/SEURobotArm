@@ -233,7 +233,9 @@ def preview_rows(steps, sample):
         if row is None:
             return
         label = cursor.enter(row, sample)
-        if row["type"] in ("DO", "WAITDI"):
+        if row["type"] == "WAIT":
+            label = f"WAIT {row['ms']} ms"
+        elif row["type"] in ("DO", "WAITDI"):
             port = row["port"]
             mask = 1 << port
             if row["type"] == "DO":
@@ -242,7 +244,9 @@ def preview_rows(steps, sample):
                     sample[key] &= ~(1 << (port ^ 1))
             else:
                 key = "inputs"
-                label = f"WAITDI（假设 DI{port} 已满足）"
+                limit = f"超时 {row['timeout']} ms" if row["timeout"] else "无超时"
+                target = "ON" if row["on"] else "OFF"
+                label = f"WAITDI（假设 DI{port} = {target}，{limit}）"
             sample[key] = ((sample.get(key) or 0) & ~mask) | (mask if row["on"] else 0)
         yield row, label
     if cursor.frames:

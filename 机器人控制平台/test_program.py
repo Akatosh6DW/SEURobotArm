@@ -12,6 +12,23 @@ row, out = support.row, support.set_output
 
 
 class CompilerTest(unittest.TestCase):
+    def test_wait_only_preview_follows_branch_and_single_step(self):
+        data = dict(steps=[
+            row("loop", "REPEAT", count=2, body=[
+                row("gate", "WAITDI", port=3, on=False, timeout=500),
+                row("branch", "IF", source="DI", port=3, on=False,
+                    then=[row("delay", "WAIT", ms=12.5)],
+                    **{"else": [row("skip", "WAIT", ms=900)]})])])
+        sample = dict(inputs=8, io_ready=True)
+        plan = preview(data, sample)
+        self.assertEqual(plan["paths"], [])
+        self.assertEqual(plan["waitMs"], 25)
+        self.assertEqual((plan["inputWaits"], plan["unboundedWaits"]), (2, 0))
+        self.assertIn("DI3 = OFF，超时 500 ms", plan["trace"][1])
+        self.assertEqual(sample["inputs"], 8)
+        single = preview(dict(data, onlyId="delay"), sample)
+        self.assertEqual((single["waitMs"], single["inputWaits"]), (12.5, 0))
+
     def test_nested_entry_and_line_numbers(self):
         branch = row("if", "IF", source="DI", on=True, port=0,
                      then=[row("bad", "MOVEJ")],
@@ -67,6 +84,9 @@ class SimulatorTest(unittest.TestCase):
         path = Path(__file__).with_name("模拟示例-循环与子程序.json")
         data = json.loads(path.read_text(encoding="utf-8"))
         plan = preview(data, start)
+        self.assertEqual(plan["waitMs"], 1000)
+        self.assertEqual((plan["inputWaits"], plan["unboundedWaits"]), (1, 1))
+        self.assertIn("WAITDI（假设 DI2 = ON，无超时）", plan["trace"])
         self.assertEqual([segment["index"] for segment in plan["paths"]], [10, 11, 12, 13]*2)
         self.action("run", **data)
         waiting = self.wait_for("WaitDI", lambda s: s["program"].get("id") == "trigger")

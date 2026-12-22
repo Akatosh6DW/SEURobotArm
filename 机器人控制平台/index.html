@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="panel-key" content="__PANEL_KEY__"><title>六轴机器人控制台</title>
+<link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/drawing.css"><link rel="stylesheet" href="/editor.css">
+<script defer src="/robot_view.js"></script><script defer src="/drawing.js"></script><script defer src="/editor.js"></script><script defer src="/projects.js"></script><script defer src="/manual.js"></script><script defer src="/panel.js"></script>
+</head>
+<body>
+<header><div class="wrap head">
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0a8277"/><g fill="none" stroke="white" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M8 31h17m-14 0 3-8m6 8-1-8m1-6 5-6m-12 6 8-9 6 1 3 5-3 4m-3-2 5 5"/><circle cx="16" cy="20" r="4.4"/></g></svg><div>六轴机器人控制台<small>ROBOTICS LAB · V1.2</small></div></div>
+  <div class="row statuses"><span class="badge" id="mode">连接中</span><span id="phase">等待反馈</span></div>
+  <label class="override" title="用于下一次点动、程序和预览"><span>速度倍率</span><input type="range" id="override" min="5" max="100" step="5" value="100"><output for="override" id="ratio">100%</output></label>
+  <div class="row headbuttons"><button id="connect" disabled>连接</button><button class="primary" id="power" disabled>使能伺服</button><button class="stop" id="stop" disabled><span>■</span> 停止</button></div>
+</div></header>
+<div class="navband"><div class="wrap navrow">
+  <nav id="nav" aria-label="控制台页面"></nav>
+  <div class="row file"><button id="projects" class="plain" title="切换工程或管理版本">工程管理</button><button id="import" class="plain">导入</button><button id="export" class="plain">导出工程</button><input id="upload" type="file" accept=".json" hidden></div>
+</div></div>
+<div id="toast" role="status" hidden></div>
+<main class="wrap">
+  <div id="sessionInfo" role="status" hidden></div>
+  <div class="runbar" id="runbar" hidden><b id="runstate"></b><progress id="progress" max="1"></progress><button id="pause">本步后暂停</button><button id="next">单步</button></div>
+  <div id="teach" class="page">
+    <div class="teach-grid">
+      <section class="card pose-card">
+        <div class="title"><h2>实时姿态</h2><span id="age" class="hint"></span></div>
+        <div class="viewport"><canvas id="robot" tabindex="0" aria-label="六轴模型，可拖动旋转、滚轮缩放"></canvas>
+          <div class="viewlabel">基座坐标系 · 法兰</div><div class="viewfooter"><span>拖动旋转 · 滚轮缩放</span><button id="viewReset">复位视角</button></div></div>
+        <div class="coords" id="pose"></div>
+        <div class="row save"><input id="pointname" maxlength="64" aria-label="点位名称" placeholder="点位名称"><button class="primary" id="teachPoint">＋ 记录当前点</button></div>
+        <div class="quick-teach">
+          <div class="title"><h3>示教编程</h3><span class="hint" id="insertion"></span></div>
+          <div id="quickEdit" class="row compact">
+            <button id="teachJ">记录并插入 MoveJ</button><button id="teachL">记录并插入 MoveL</button>
+            <button id="addVacuum">＋ 吸气</button><button id="addVent">＋ 放气</button><button id="addWait">＋ 等待</button>
+          </div>
+          <div class="row compact"><select id="updatePick" aria-label="要更新的点位"></select><button id="updatePoint">更新选中点</button></div>
+        </div>
+      </section>
+      <section class="card jog-card">
+        <div class="title"><h2>手动点动</h2><div class="segment compact" id="jogMode"><button id="byStep" aria-pressed="true">单步</button><button id="byHold" aria-pressed="false">长按连续</button></div></div>
+        <div class="segment"><button id="cart" aria-pressed="true">直角坐标</button><button id="joint" aria-pressed="false">关节运动</button></div>
+        <div id="settings"></div><div id="presets"></div>
+        <div class="title keyrow"><span class="hint" id="jogHint"></span><label><input id="keyboard" type="checkbox"> 键盘点动</label></div>
+        <div id="axes"></div>
+        <div class="bottom-hint" id="precision"></div>
+      </section>
+    </div>
+    <section class="card quick-io"><div><h2>工具快捷控制</h2><span class="hint">点击切换输出</span></div><div id="quickPorts"></div></section>
+    <section class="card feedback"><div class="title"><h2>关节角反馈</h2><button id="reference" class="plain">查看机械臂尺寸 ↗</button></div><div id="angles" class="coords"></div></section>
+    <section class="card strip"><div><h2>轨迹录制</h2><p class="hint" id="recordInfo">按反馈位置采样，停止录制后保存为路线。</p></div><div class="row"><input id="recordName" aria-label="录制路线名" placeholder="录制路线名"><button id="record">● 开始录制</button></div></section>
+  </div>
+  <div id="library" class="page" hidden>
+    <section class="card"><div class="title"><h2>示教点 <span id="pcount"></span></h2><div class="row"><button id="newPoint">手动输入</button><button class="primary" id="capture">＋ 记录当前点</button></div></div>
+      <div id="points"></div>
+    </section>
+    <section class="card"><div class="title"><h2>路线 <span id="rcount"></span></h2><div class="row"><button id="toDraw">手绘路径</button><button id="newRoute" class="primary">＋ 组合点位</button></div></div>
+      <div id="routes"></div>
+    </section>
+  </div>
+  <div id="flow" class="page" hidden>
+    <div class="card flowbar"><input id="projectName" aria-label="工程名称" maxlength="64">
+      <div class="row"><button id="example">示例程序</button><button id="preview">轨迹预览</button><button id="single">单步执行</button><button id="run" class="primary">▶ 运行程序</button></div>
+    </div>
+    <div class="program-grid">
+      <section class="card palette"><h2>添加指令</h2><div id="toolbox"></div></section>
+      <section class="card tree"><div class="title"><h2>程序流程</h2><div class="row"><button id="undo" class="plain">撤销</button><button id="clearFlow" class="plain">清空</button></div></div>
+        <div id="steps"></div><div class="hint" id="flowtip"></div></section>
+      <section class="card inspector"><div class="title"><h2>指令参数</h2><span id="selectedType" class="badge"></span></div><div id="inspector"></div></section>
+    </div>
+  </div>
+  <div id="drawing" class="page" hidden></div>
+  <div id="io" class="page" hidden>
+    <section class="card"><div class="title"><h2>数字输出 <span>DO</span></h2><button id="clear" class="danger">全部关闭</button></div><div class="ports" id="outputs"></div>
+    <p class="hint">显示最近发送的指令。DO0 / DO1 和 DO4 / DO5 分别互锁，换向间隔至少 50 ms。全部关闭同时取消正在执行的程序。</p></section>
+    <section class="card"><div class="title"><h2>数字输入 <span>DI</span></h2><span id="diHint" class="hint"></span></div><div class="ports" id="inputs"></div></section>
+  </div>
+  <div id="history" class="page" hidden><section class="card"><div class="title"><h2>运行记录</h2><span class="hint">最近 40 条</span></div><div id="log"></div></section></div>
+  <footer><button id="last" class="plain"></button><span id="storage"></span></footer>
+</main>
+<div id="shade" hidden></div><dialog id="dlg" aria-labelledby="dialogTitle"><div class="title"><h2 id="dialogTitle"></h2><button aria-label="关闭" id="close">×</button></div><div id="content"></div><div class="dialog-actions row" id="dialogActions"></div></dialog>
+</body></html>

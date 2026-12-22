@@ -1,0 +1,22 @@
+{
+  "version": 1, "name": "模拟 · 相对往返与输入等待", "points": [], "routes": [],
+  "steps": [
+    {"type":"REPEAT", "id":"repeat", "count":2, "body":[
+      {"type":"CALL", "id":"call", "routine":"stroke"},
+      {"type":"WAIT", "id":"settle", "ms":200}
+    ]},
+    {"type":"WAITDI", "id":"trigger", "port":2, "on":true, "timeout":0},
+    {"type":"IF", "id":"branch", "source":"DI", "port":2, "on":true,
+      "then":[{"type":"DO","id":"light","port":6,"on":true,"breakpoint":true},
+              {"type":"WAIT","id":"blink","ms":600},
+              {"type":"DO","id":"off","port":6,"on":false}],
+      "else":[{"type":"WAIT","id":"skip","ms":100}]
+    }
+  ],
+  "routines":[{"id":"stroke","name":"相对往返","steps":[
+    {"type":"MOVEJREL","id":"rotate","delta":[2,0,0,0,0,0],"speed":8},
+    {"type":"MOVELREL","id":"down","delta":[0,0,-6,0,0,0],"speed":20},
+    {"type":"MOVELREL","id":"up","delta":[0,0,6,0,0,0],"speed":20},
+    {"type":"MOVEJREL","id":"back","delta":[-2,0,0,0,0,0],"speed":8}
+  ]}]
+}

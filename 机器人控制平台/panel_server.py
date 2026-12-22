@@ -1,0 +1,514 @@
+"""Loopback web interface for the lab arm. Uses only the Python standard library."""
+import argparse
+from collections import deque
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+
+from program import Program, MOTIONS, compile_program, check_io, point_text, number, needs_servo, preview_rows
+
+ROOT = Path(__file__).resolve().parent
+LEASE_SECONDS = 4.0
+STALE_SECONDS = 1.0
+ACK_SECONDS = 1.0
+
+
+BINARY = ROOT / ("panel_sim.exe" if os.name == "nt" else "panel_engine")
+PREVIEW_SLOT = threading.BoundedSemaphore(1)
+
+
+def preview(data, sample):
+    """Predict the active branch at the sampled DI. Never talks to the live child."""
+    if not sample:
+        raise ValueError("预览需要读取当前关节角。")
+    motions, trace = [], []
+    total = 0
+    for r, label in preview_rows(compile_program(data), sample):
+        trace.append(label)
+        if r["type"] in MOTIONS:
+            total += len(r["values"])
+            if total > 100000 or len(motions) >= 2000:
+                raise ValueError("单次预览最多 10 万路点或 2000 段运动，请分段预览。")
+            motions.append((r["line"], r))
+    if not motions:
+        return {"paths": [], "trace": trace}
+    lines = [point_text([sample["q"]])]
+    for _, r in motions:
+        values = r["values"]
+        lines.append(f"{r['type']} {r['speed']:.17g} {len(values)} " + point_text(values))
+    if not PREVIEW_SLOT.acquire(blocking=False):
+        raise ValueError("另一条路线正在预览，请稍候。")
+    try:
+        proc = subprocess.run([str(BINARY), "--preview"], cwd=ROOT, input="\n".join(lines)+"\n",
+                              capture_output=True, encoding="utf-8", timeout=30)
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("预览耗时超过 30 秒，请分段预览。") from exc
+    finally:
+        PREVIEW_SLOT.release()
+    paths = [json.loads(line) for line in proc.stdout.splitlines()]
+    if proc.returncode or len(paths) != len(motions):
+        index, r = motions[min(len(paths), len(motions)-1)]
+        raise ValueError(f"第 {index} 行 {r['type']} · " + (proc.stderr.strip() or "预览失败。"))
+    for path, (index, row) in zip(paths, motions):
+        path.update(index=index, id=row["id"], type=row["type"])
+    return {"paths": paths, "trace": trace}
+
+
+class Panel:
+    def __init__(self, hardware):
+        self.hardware = hardware
+        self.lock = threading.RLock()
+        self.process = None
+        self.owner = None
+        self.closing = False
+        self.active_time = self.sample_time = 0.0
+        self.connected_at = 0.0
+        self.command_epoch = 0
+        self.command_id = 0
+        self.pending = {}
+        self.program = None
+        self.stopping = self.hold = None
+        self.outcome = {"active": False, "result": "idle"}
+        self.sim_inputs = 0
+        self.sample = None
+        self.events = deque(maxlen=40)
+        self.event_id = 0
+        self.finished = threading.Event()
+        self.watchdog = threading.Thread(target=self.watch, daemon=True)
+        self.watchdog.start()
+
+    def note(self, message, level="info"):
+        self.event_id += 1
+        self.events.append({"id": self.event_id, "time": datetime.now().strftime("%H:%M:%S"),
+                            "text": str(message)[:500], "level": level})
+
+    def connect(self, client):
+        if self.process:
+            if self.owner == client and not self.closing:
+                return
+            raise ValueError("控制器正在使用或正在断开。")
+        binary = BINARY
+        if not binary.is_file():
+            raise ValueError("缺少控制程序，请先运行对应平台的构建脚本。")
+        command = [str(binary), "--hardware" if self.hardware else "--simulate"]
+        if self.hardware and os.geteuid() != 0:
+            command = ["sudo", "-n", "--"] + command
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                                   bufsize=1, cwd=ROOT)
+        self.process, self.owner = process, client
+        self.stopping = self.hold = None
+        self.outcome = {"active": False, "result": "idle"}
+        self.sim_inputs = 0
+        self.sample = None
+        self.sample_time = 0.0
+        self.pending.clear()
+        self.active_time = time.monotonic()
+        self.connected_at = self.active_time
+        self.command_epoch += 1
+        self.closing = False
+        self.note("连接实机控制器" if self.hardware else "连接本地模拟器")
+        threading.Thread(target=self.read_stream, args=(process, False), daemon=True).start()
+        threading.Thread(target=self.read_stream, args=(process, True), daemon=True).start()
+
+    def read_stream(self, proc, error):
+        stream = proc.stderr if error else proc.stdout
+        try:
+            for line in stream:
+                line = line.strip()
+                if not line:
+                    continue
+                with self.lock:
+                    if proc is not self.process:
+                        break
+                    if error:
+                        self.note(line, "warning")
+                        continue
+                    try:
+                        record = json.loads(line)
+                        self.native_message(record)
+                    except (ValueError, KeyError, TypeError):
+                        self.note("控制程序状态消息无效。", "error")
+                        self.disconnect("状态通信异常")
+        finally:
+            stream.close()
+            if not error:
+                with self.lock:
+                    if self.process is proc and not self.closing:
+                        self.disconnect("控制程序已结束")
+                code = proc.wait()
+                with self.lock:
+                    if self.process is proc:
+                        self.process = self.owner = self.sample = None
+                        self.sample_time = 0.0
+                        self.pending.clear()
+                        self.closing = False
+                        self.note("控制器已断开" if not code else f"控制程序退出，返回码 {code}。请检查上一条诊断。", "error" if code else "info")
+
+    def disconnect(self, reason):
+        if not self.process or self.closing:
+            return
+        self.finish("stopped")
+        self.stopping = self.hold = None
+        self.closing = True
+        self.note(reason)
+        try:
+            self.process.stdin.write("quit\n")
+            self.process.stdin.flush()
+        except (BrokenPipeError, OSError, ValueError):
+            pass
+        try:
+            self.process.stdin.close()
+        except OSError:
+            pass
+
+    def expire_owner(self, now):
+        if self.process and now - self.active_time >= LEASE_SECONDS:
+            self.disconnect("操作页面失联，控制器正在退出并清零输出。")
+
+    def watch(self):
+        while not self.finished.wait(.25):
+            with self.lock:
+                now = time.monotonic()
+                self.expire_owner(now)
+                if self.process and self.sample_time and now - self.sample_time > 2.0:
+                    self.disconnect("反馈中断，正在关闭控制器。")
+                elif self.process and not self.sample_time and now - self.connected_at > 40:
+                    self.disconnect("控制器在 40 秒内未返回首帧。")
+                elif self.pending and now - next(iter(self.pending.values())) >= ACK_SECONDS:
+                    self.disconnect("控制器未确认命令，正在关闭控制器。")
+
+    def snapshot(self, client):
+        with self.lock:
+            now = time.monotonic()
+            self.expire_owner(now)
+            if self.process and client == self.owner and not self.closing:
+                self.active_time = now
+            age = now - self.sample_time if self.sample_time else None
+            return {"mode": "hardware" if self.hardware else "simulate",
+                    "connected": self.process is not None, "closing": self.closing,
+                    "owner": self.owner == client, "fresh": age is not None and age < STALE_SECONDS,
+                    "age_ms": round(age * 1000) if age is not None else None,
+                    "program": self.program_status(), "stopping": bool(self.stopping),
+                    "command_epoch": self.command_epoch, "sample": self.sample, "events": list(self.events)}
+
+    def program_status(self):
+        if self.stopping:
+            return {"active": True, "type": "STOP", "reason": "正在停止", "paused": False}
+        if self.hold:
+            return {"active": True, "type": "HOLD", "token": self.hold["token"],
+                    "reason": "连续点动", "paused": False}
+        return self.program.status() if self.program else self.outcome
+
+    def finish(self, result, error=None):
+        if self.program:
+            row = self.program.row or {}
+            self.outcome = {"active": False, "result": result, "id": row.get("id"),
+                            "count": self.program.count, "type": row.get("type"), "line": row.get("line")}
+            self.program = None
+            if error:
+                self.note(f"第 {row.get('line')} 行 {row.get('type','')} · {error}", "error")
+            elif result == "done":
+                self.note("执行完成")
+            else:
+                self.note("已取消后续指令")
+
+    def advance(self):
+        if self.program and not self.closing:
+            try:
+                if not self.program.advance(self.sample, time.monotonic(), self.send, self.note):
+                    self.finish("done")
+            except (ValueError, OSError) as exc:
+                self.finish("error", str(exc))
+
+    def stop(self, op):
+        # Reject older HTTP requests even if a release arrived before its hold.
+        # The final ACK fences all preceding commands on this ordered stream.
+        self.command_epoch += 1
+        running = bool(self.program or self.hold or self.stopping)
+        self.finish("stopped")
+        self.hold = None
+        if op == "clear" and running:
+            self.send("stop")
+        ticket = self.send("enable 0" if op == "enable" else op)
+        self.stopping = {"ticket": ticket, "confirmed": False, "op": op}
+
+    def handle_feedback(self, record):
+        if self.stopping:
+            op = self.stopping["op"]
+            if (self.stopping["confirmed"] and record["phase"] not in ("moving", "planning")
+                    and (op != "enable" or not record["enabled"])
+                    and (op != "clear" or not record["outputs"])):
+                self.stopping = None
+                self.outcome = {"active": False, "result": "stopped"}
+                self.note({"enable": "已退使能", "clear": "输出已清零", "stop": "停止已确认"}[op])
+            return
+        if self.hold and record["completed"] == self.hold["ticket"]:
+            self.hold = None
+            self.note("连续点动已结束，按住信号已中断。", "warning")
+            self.outcome = {"active": False, "result": "stopped"}
+        self.advance()
+
+    def native_message(self, record):
+        self.expire_owner(time.monotonic())
+        kind = record["type"]
+        if kind == "event":
+            self.note(record["text"], record.get("level", "info"))
+        elif kind == "ack":
+            ticket = record["id"]
+            if ticket not in self.pending:
+                raise ValueError("无法匹配命令确认。")
+            del self.pending[ticket]
+            if self.stopping and self.stopping["ticket"] == ticket:
+                if record["ok"]:
+                    self.stopping["confirmed"] = True
+                else:
+                    self.disconnect("停止指令未被接受，正在关闭控制器。")
+                return
+            if not record["ok"]:
+                if self.hold and self.hold["ticket"] == ticket:
+                    self.hold = None
+                    self.note(record["message"], "error")
+                elif self.program and self.program.ack == ticket:
+                    self.finish("error", record["message"])
+                else:
+                    self.note(record["message"], "error")
+            elif self.program and not self.closing:
+                self.program.acknowledge(ticket, self.send)
+        elif kind == "failed":
+            if self.hold and self.hold["ticket"] == record["id"]:
+                self.hold = None
+                self.outcome = {"active": False, "result": "error"}
+                self.note("连续点动 · " + record["message"], "error")
+            elif self.program and self.program.motion == record["id"]:
+                self.finish("error", record["message"])
+        elif kind == "state":
+            if not self.hardware:
+                record["inputs"] = self.sim_inputs
+            self.sample = record
+            self.sample_time = time.monotonic()
+            self.handle_feedback(record)
+
+    def send(self, command):
+        self.command_id += 1
+        self.pending[self.command_id] = time.monotonic()
+        try:
+            self.process.stdin.write(f"cmd {self.command_id} {command}\n")
+            self.process.stdin.flush()
+        except (OSError, ValueError) as exc:
+            self.disconnect("控制通道已关闭")
+            raise ValueError("控制通道已关闭。") from exc
+        return self.command_id
+
+    def action(self, client, data):
+        op = data.get("op")
+        steps = compile_program(data) if op == "run" else None
+        with self.lock:
+            now = time.monotonic()
+            self.expire_owner(now)
+            if op == "connect":
+                self.connect(client)
+                return
+            if not self.process or self.owner != client:
+                raise ValueError("此页面尚未取得控制权。")
+            if op == "disconnect":
+                self.disconnect("操作员断开连接")
+                return
+            if self.closing:
+                raise ValueError("控制器正在断开。")
+            self.active_time = now
+            if op in ("stop", "clear") or (op == "enable" and data.get("on") is False):
+                self.stop(op)
+                return
+            if self.stopping:
+                raise ValueError("正在等待停止确认。")
+            if data.get("command_epoch") != self.command_epoch:
+                raise ValueError("控制状态已改变，请按当前页面重新操作。")
+            if not self.sample_time or now - self.sample_time >= STALE_SECONDS:
+                raise ValueError("等待有效的控制器反馈。")
+            if op == "keep":
+                if self.hold and data.get("token") == self.hold["token"]:
+                    self.send(f"keep {self.hold['ticket']}")
+                return
+            if self.hold:
+                raise ValueError("请先结束连续点动。")
+            if op == "sim_di" and not self.hardware:
+                check_io(data)
+                mask = 1 << data["port"]
+                self.sim_inputs = self.sim_inputs | mask if data["on"] else self.sim_inputs & ~mask
+                self.sample = dict(self.sample, inputs=self.sim_inputs)
+                return
+            if op == "pause" and self.program:
+                self.program.pause_requested = True
+                return
+            if op in ("resume", "step") and self.program and self.program.paused:
+                self.program.resume(op == "step")
+                self.advance()
+                return
+            if self.program:
+                raise ValueError("已有指令在执行，请等待完成或停止。")
+            if op == "enable" and data.get("on") is True:
+                self.send("enable 1")
+            elif op == "out":
+                check_io(data)
+                if not self.sample["io_ready"]:
+                    raise ValueError("数字 I/O 尚未就绪。")
+                self.send(f"out {data['port']} {int(data['on'])}")
+            elif op == "hold":
+                kind, axis, sign = data.get("kind"), data.get("axis"), data.get("sign")
+                speed, token = data.get("speed"), data.get("token")
+                if (kind not in ("JOG", "JOINT") or type(axis) is not int or not 0 <= axis < 6
+                        or type(sign) is not int or sign not in (-1, 1) or not number(speed)
+                        or speed <= 0 or not isinstance(token, str) or not 0 < len(token) <= 80):
+                    raise ValueError("连续点动的轴、方向、速度或会话无效。")
+                if self.sample["phase"] != "idle" or not self.sample["enabled"]:
+                    raise ValueError("请等待使能完成和运动空闲。")
+                ticket = self.send(f"hold {kind} {axis} {sign} {speed:.17g}")
+                self.hold = {"ticket": ticket, "token": token}
+                self.note("连续点动 " + (f"J{axis+1}" if kind == "JOINT" else "XYZABC"[axis])
+                          + (" +" if sign > 0 else " −"))
+            elif op == "run":
+                if self.sample["phase"] not in ("idle", "disabled"):
+                    raise ValueError("请等待控制器空闲。")
+                if needs_servo(steps) and not self.sample["enabled"]:
+                    raise ValueError("含运动的程序需要先使能伺服。")
+                self.program = Program(steps, data.get("single") is True)
+                self.advance()
+            else:
+                raise ValueError("操作无效或当前状态不支持此操作。")
+
+    def close(self):
+        self.finished.set()
+        with self.lock:
+            self.disconnect("服务关闭")
+            proc = self.process
+        if proc:
+            proc.wait()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def respond(self, status, body, mime="application/json; charset=utf-8"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False, allow_nan=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (OSError, ConnectionError):
+            pass
+
+    def allowed(self):
+        port = self.server.server_port
+        host = self.headers.get("Host", "")
+        return host in (f"127.0.0.1:{port}", f"localhost:{port}") and self.headers.get("Origin", "http://"+host) == "http://"+host
+
+    def client(self):
+        client = self.headers.get("X-Panel-Client", "")
+        if self.allowed() and re.fullmatch(r"[a-zA-Z0-9-]{16,64}",client) and secrets.compare_digest(self.headers.get("X-Panel-Key",""),self.server.key):
+            return client
+        self.respond(403, {"error":"无效的操作页面。请从本机地址重新打开。"})
+        return None
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.respond(403, {"error":"仅允许本机访问。"})
+        if self.path == "/favicon.ico":
+            return self.respond(204, b"", "image/x-icon")
+        if self.path == "/api/state":
+            client = self.client()
+            if client:
+                self.respond(200, self.server.panel.snapshot(client))
+            return
+        assets = {"/": ("index.html", "text/html"), "/panel.css": ("panel.css", "text/css"),
+                  "/panel.js": ("panel.js", "text/javascript"),
+                  "/robot_view.js": ("robot_view.js", "text/javascript"),
+                  "/drawing.css": ("drawing.css", "text/css"),
+                  "/drawing.js": ("drawing.js", "text/javascript"),
+                  "/editor.css": ("editor.css", "text/css"),
+                  "/projects.js": ("projects.js", "text/javascript"),
+                  "/manual.js": ("manual.js", "text/javascript"),
+                  "/editor.js": ("editor.js", "text/javascript"),
+                  "/dh-reference.jpg": ("dh-reference.jpg", "image/jpeg")}
+        if self.path not in assets:
+            return self.respond(404, {})
+        name,mime = assets[self.path]
+        content = (ROOT/name).read_bytes()
+        if self.path == "/":
+            content = content.replace(b"__PANEL_KEY__",self.server.key.encode())
+        self.respond(200, content, mime+"; charset=utf-8" if mime.startswith("text/") else mime)
+
+    def do_POST(self):
+        if self.path not in ("/api/action", "/api/preview", "/api/check"):
+            return self.respond(404,{})
+        client = self.client()
+        if not client:
+            return
+        try:
+            n = int(self.headers.get("Content-Length","0"))
+            if not 0 < n <= 12 * 1024 * 1024 or self.headers.get_content_type() != "application/json":
+                raise ValueError("请求格式无效。")
+            data = json.loads(self.rfile.read(n))
+            if not isinstance(data,dict):
+                raise ValueError("无效命令。")
+            if self.path == "/api/check":
+                compile_program(data)
+            elif self.path == "/api/preview":
+                state = self.server.panel.snapshot(client)
+                if not state["fresh"] or state["closing"]:
+                    raise ValueError("请先连接控制器以读取起点。")
+                return self.respond(200, preview(data, state["sample"]))
+            else:
+                self.server.panel.action(client,data)
+        except (ValueError, TypeError, OSError, OverflowError, RecursionError) as exc:
+            return self.respond(400,{"error":str(exc)})
+        self.respond(200,{"ok":True})
+
+
+def main():
+    parser=argparse.ArgumentParser(description="六轴机器人操作台")
+    parser.add_argument("--hardware", action="store_true", help="使用 Linux EtherCAT 总线")
+    parser.add_argument("--port",type=int,default=8770)
+    parser.add_argument("--open",action="store_true",help="启动默认浏览器")
+    args=parser.parse_args()
+    if args.hardware and sys.platform != "linux":
+        parser.error("实机模式须在 Linux 工控机运行。")
+    if not 0 < args.port <= 65535:
+        parser.error("端口范围为 1 至 65535。")
+    try:
+        server=ThreadingHTTPServer(("127.0.0.1",args.port),Handler)
+    except OSError as exc:
+        parser.exit(1,f"操作台端口不可用：{exc}\n")
+    server.key=secrets.token_urlsafe(32)
+    server.panel=Panel(args.hardware)
+    url=f"http://127.0.0.1:{server.server_port}/"
+    print(("实机" if args.hardware else "本地模拟") + "操作台  " + url,flush=True)
+    if args.open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        server.panel.close()
+
+
+if __name__ == "__main__":
+    main()

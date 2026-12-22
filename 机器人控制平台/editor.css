@@ -1,0 +1,64 @@
+/* Flow editor. Keep the current program and editing actions outside the scrolling tree. */
+#flow .tree .title{gap:5px}
+#flow .tree .title>.row,#routineBar{gap:4px}
+#flow .tree .title button,#routineBar button{padding:5px 8px;font-size:13px;min-height:30px}
+#routineBar{padding:8px 0 11px;border-top:1px solid #edf1f4}
+#routineSelect{flex:1 1 112px;font-size:14px;font-weight:600;min-height:34px;padding:6px 8px;background:#f6f9fb;text-overflow:ellipsis}
+#routineBar .danger,#flowtip.error{color:var(--danger)}
+#flowtip{overflow-wrap:anywhere}
+#steps{padding-left:0;overscroll-behavior:contain;scrollbar-width:thin}
+#steps .step-row{display:flex;align-items:center;min-width:222px}
+#steps .node{min-width:0;flex:1;gap:8px;margin:4px 0;padding:11px 10px;cursor:grab}
+#steps .node:active{cursor:grabbing}
+#steps .node .op{min-width:74px}
+#steps .node small{min-width:2ch}
+#steps .branch{margin:5px 0 8px 32px;padding-left:8px;min-width:236px}
+#steps .branch>b{margin-left:6px}
+#steps .append{margin:4px 0}
+#steps .breakpoint{width:26px;padding:0;flex-shrink:0;border:0;background:none}
+#steps .breakpoint::after{content:"";width:9px;height:9px;border:1.5px solid #aab9c7;border-radius:50%}
+#steps .breakpoint:hover::after{background:#fcdada;border-color:#e3525c}
+#steps .breakpoint[aria-pressed=true]::after{background:#c5303c;border-color:#c5303c;box-shadow:0 0 0 3px #fde4e7}
+#steps .node.running{box-shadow:inset 4px 0 #009e85;border-color:#38aa98;background:#e3f8ee}
+#steps .node.running.paused{box-shadow:inset 4px 0 #d78924;background:#fff6e6;border-color:#e7ad58}
+#steps .node.failed{box-shadow:inset 4px 0 var(--danger);color:#992736}
+#steps [data-drop=before]{box-shadow:0 -4px var(--teal)}
+#steps [data-drop=after]{box-shadow:0 4px var(--teal)}
+#steps [data-drop=inside]{background:var(--tint);border:2px solid var(--teal)}
+#inspector{grid-template-columns:minmax(0,1fr);gap:12px}
+#inspector .field{min-width:0;grid-template-columns:minmax(0,1fr)}
+#inspector .delta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#inspector .delta-grid input{padding:7px 6px}
+#inspector #runFrom,#inspector #runOnly{color:#006e64;border-color:#94c8be;background:#f1faf7}
+#flow [inert] button{cursor:default}
+@media(min-width:901px){
+  #flow .palette button{padding:8px;margin-top:5px;min-height:35px}
+  #flow .palette h3{margin-top:12px}
+}
+@media(min-width:901px) and (max-width:1100px){
+  #flow .program-grid{grid-template-columns:168px minmax(0,1fr) 241px}
+  #flow .palette button{padding-inline:7px;gap:3px;font-size:13px}
+}
+@media(max-width:1000px){
+  #steps .branch{margin-left:15px;padding-left:5px}
+  #steps .node{gap:6px;padding:10px 7px}
+  #steps .node .op{min-width:65px;font-size:13px}
+  #flow .tree .title button,#routineBar button{padding-inline:6px}
+  #inspector .row button{padding-inline:6px}
+}
+@media(max-width:900px){
+  #flow #toolbox{padding-bottom:4px;scrollbar-width:thin}
+  #toolbox button{flex:none}
+  #flow .palette{padding:10px}
+}
+@media(max-width:730px){
+  #flow .tree .title{margin-bottom:6px}
+  #flow .tree,#flow .inspector{padding:12px}
+  #inspector .delta-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #steps .branch{margin-left:12px}
+  #steps .node{padding-block:11px}
+}
+@media(max-width:400px){
+  #inspector .delta-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #routineSelect{flex-basis:100%}
+}

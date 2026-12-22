@@ -1,0 +1,23 @@
+#ifndef LAB_MOTION_H
+#define LAB_MOTION_H
+
+#include "jog.h"
+#include <string>
+
+// Cartesian poses are flange XYZ in mm and fixed-axis ABC in degrees.
+// For MOVEJ, PTP and JOINT the six entries are joint angles in degrees.
+using Pose = std::array<double, 6>;
+
+Pose feedback_pose(const Frame& counts);
+Frame simulation_start();
+
+// One absolute target per 1 ms cycle. The start is implicit, the end included.
+// Throws on cancellation or planning failure, without returning a partial path.
+std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
+                               double speed, const std::vector<Pose>& points,
+                               const std::function<bool()>& cancelled);
+
+// Generate continuous jog frames off the bus thread until cancelled by the consumer.
+void stream_hold(const Frame& start, bool joint, int axis, int sign, double speed,
+                 const std::function<bool(const Frame&)>& emit);
+#endif

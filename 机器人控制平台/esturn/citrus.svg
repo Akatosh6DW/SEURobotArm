@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="柑橘机械臂">
+ <defs><linearGradient id="a" x2=".4" y2="1"><stop stop-color="#ffb333"/><stop offset="1" stop-color="#fa7020"/></linearGradient></defs>
+ <path d="M31 13Q25 6 19 6" fill="none" stroke="#46337c" stroke-width="4.5" stroke-linecap="round"/>
+ <path d="M32 13Q36 -1 55 3Q51 15 32 13" fill="#49a568"/>
+ <path d="M31.5 14C2 8 -6 51 22 60Q32 63 42 60C70 52 63 8 31.5 14Z" fill="url(#a)"/>
+ <path d="M15 49h19M24 47l-5-11 12-11 14 5v7m-4 3 4-3 4 3" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+ <g fill="#613ccb" stroke="#fff" stroke-width="2.8"><circle cx="19" cy="36" r="4.2"/><circle cx="31" cy="25" r="4"/></g>
+</svg>

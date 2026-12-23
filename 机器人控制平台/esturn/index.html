@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="panel-key" content="__PANEL_KEY__"><title>ESTURN Studio · 六轴机器人控制台</title>
+<link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/drawing.css"><link rel="stylesheet" href="/editor.css">
+<script defer src="/robot_view.js"></script><script defer src="/drawing.js"></script><script defer src="/editor.js"></script><script defer src="/projects.js"></script><script defer src="/manual.js"></script><script defer src="/panel.js"></script>
+<link rel="icon" href="/citrus.svg"><link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/gyh.css">
+<script defer src="/gyh-lines.js"></script><script defer src="/gyh.js"></script>
+<script defer src="/studio.js"></script>
+<link rel="stylesheet" href="/workspace.css">
+<link rel="stylesheet" href="/drive.css">
+<script defer src="/points.js"></script><script defer src="/preview.js"></script><script defer src="/workspace.js"></script>
+</head>
+<body>
+<header><div class="wrap head">
+  <div class="brand" title="ESTURN UI 2.0 · 控制平台 v1.0 (92f3808)"><img src="/citrus.svg" alt=""><div>ESTURN<small>埃斯动工坊</small></div></div>
+  <div class="row file">
+    <button id="projects" class="plain" title="工程管理 · 切换工程与版本" aria-label="工程管理"><span id="projectTitle">未命名工程</span></button>
+    <button id="import" class="plain" title="导入工程" aria-label="导入工程"></button>
+    <button id="export" class="plain" title="导出工程" aria-label="导出工程"></button>
+    <input id="upload" type="file" accept=".json" hidden>
+  </div>
+  <div class="wsTools">
+    <button id="searchCmd" title="搜索功能 · Ctrl+K" aria-label="搜索功能"><svg viewBox="0 0 24 24" class="lineIcon"><circle cx="10" cy="10" r="6.7"/><path d="m15 15 6 6"/></svg><span>Ctrl K</span></button>
+    <button id="displayBtn" aria-expanded="false" aria-controls="displayMenu"><svg viewBox="0 0 24 24" class="lineIcon"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18m-12 0v11"/></svg>显示与布局</button>
+    <button id="flip" title="切换工作区 · Ctrl+Shift+L">全景</button>
+  </div>
+  <div class="row statuses"><span class="badge" id="mode">连接中</span><span id="phase">等待反馈</span></div>
+  <label class="override" title="用于下一次点动、程序和预览"><span>速度倍率</span><input type="range" id="override" min="5" max="100" step="5" value="100"><output for="override" id="ratio">100%</output></label>
+  <div class="row headbuttons"><button id="connect" disabled>连接</button><button class="primary" id="power" disabled>使能伺服</button><button class="stop" id="stop" disabled><span>■</span> 停止</button></div>
+</div></header>
+<section class="wsPop" id="displayMenu" aria-label="显示与布局" hidden>
+  <div class="title"><h2>显示与布局</h2><button id="dismissLayout" aria-label="关闭设置">×</button></div>
+  <div class="wsLabel">外观主题</div><div class="segment"><button data-skin="light">浅色</button><button data-skin="dark">深色</button><button data-skin="auto">跟随系统</button></div>
+  <div class="wsLabel">工作区</div><div class="segment"><button data-layout="standard">标准模式</button><button data-layout="all">单页全景模式</button></div>
+  <div class="wsLabel">显示密度</div><div class="segment"><button data-density="normal">舒适</button><button data-density="tight">紧凑</button></div>
+  <div class="wsLabel">全景面板</div><div class="wsActions"><button data-panel="west">点动</button><button data-panel="east">点位与日志</button><button data-panel="south">流程</button><button id="resetLayout">重置布局</button></div>
+  <div class="wsActions"><button id="miniGyh">迷你助手</button><button id="fullScreen">全屏</button><button id="keyList">快捷键</button></div>
+</section>
+<aside class="navband">
+  <div class="navTitle"><span>工作空间</span><button id="compactNav" title="切换紧凑侧栏" aria-label="切换紧凑侧栏" aria-pressed="false"></button></div>
+  <nav id="nav" aria-label="控制台页面"></nav>
+  <div class="buddy">
+    <button type="button" id="gyhButton" class="gyhLauncher" aria-label="柑柚绘 · 助手风格" aria-haspopup="dialog" aria-controls="gyhPanel" aria-expanded="false">
+      <img class="gyhFigure" src="/gyh.png" alt="柑柚绘">
+      <span class="gyhBubble">
+        <span class="gyhMiniHead"><img src="/citrus.svg" alt="">柑柚绘<svg class="gyhTune" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg></span>
+        <span class="gyhMiniStatus"><b>G.Y.H.</b><span id="gyhShort">等待反馈</span></span>
+        <span id="advice" aria-live="polite"></span>
+      </span>
+    </button>
+  </div>
+  <div class="appearance">
+    <button id="light" title="浅色模式" aria-label="浅色模式">浅色</button>
+    <button id="dark" title="深色模式" aria-label="深色模式">深色</button>
+  </div>
+</aside>
+<section class="gyhPanel" id="gyhPanel" role="dialog" aria-label="柑柚绘 · 助手设置" hidden>
+  <button type="button" id="gyhClose" aria-label="关闭助手设置">×</button>
+  <div class="gyhHero">
+    <img class="gyhArt" src="/gyh.png" alt="白发龙角工程师手持机械臂图纸，发侧别着一颗橘子">
+    <div class="gyhBody">
+      <div class="gyhID">柑柚绘 <img src="/citrus.svg" alt=""> <small>G.Y.H.</small></div>
+      <div class="gyhEn">Guide Your Hardware</div>
+      <div class="gyhSpeech" id="gyhSpeech" aria-live="polite">三点不能共线。</div>
+      <div class="gyhStatus" id="gyhState">等待反馈</div>
+    </div>
+  </div>
+  <div id="gyhFix" class="wsActions"></div><div class="gyhControls">
+    <div><strong>助手风格</strong><small>仅本页生效，刷新恢复标准</small></div>
+    <div class="gyhChoice" role="group" aria-label="助手风格">
+      <button id="gyhStandard" type="button" aria-pressed="true">标准</button>
+      <button id="gyhEaster" type="button" aria-pressed="false">彩蛋</button>
+    </div>
+  </div>
+</section>
+<div id="toast" role="status" hidden></div>
+<main class="wrap">
+  <div id="sessionInfo" role="status" hidden></div>
+  <section id="servoPanel" class="card" aria-labelledby="servoHeading" hidden>
+    <div class="title">
+      <div>
+        <h2 id="servoHeading">伺服使能 <span id="servoStage"></span></h2>
+        <p id="servoHint" class="hint" role="status"></p>
+      </div>
+      <button class="primary" type="button" id="confirmEnable" aria-describedby="servoHint" hidden disabled>确认使能</button>
+    </div>
+    <div id="servoFeedback" hidden>
+      <p class="hint">状态字 0x6041 · M 实际模式 0x6061</p>
+      <div id="servoAxes" class="servo-axes"></div>
+    </div>
+    <details id="servoComms">
+      <summary>通信诊断 · PDO / SDO</summary>
+      <p id="servoCommsMessage" class="hint"></p>
+      <div id="servoCommsData" hidden>
+        <p id="servoCommsHint" class="hint">PDO 为最近输出，SDO 为异步回读。毫秒数表示回读距今的时间。</p>
+        <div class="servo-comms-scroll" role="region" aria-label="六轴 PDO 与 SDO 对照表" tabindex="0">
+          <table class="servo-comms-table" aria-describedby="servoCommsHint">
+            <thead>
+              <tr>
+                <th scope="col">轴</th>
+                <th scope="col"><code>0x6040</code> 控制字 PDO</th>
+                <th scope="col"><code>0x6040</code> 控制字 SDO</th>
+                <th scope="col"><code>0x6041</code> 状态字</th>
+                <th scope="col"><code>0x6060</code> 模式请求 PDO</th>
+                <th scope="col"><code>0x6060</code> 模式请求 SDO</th>
+                <th scope="col"><code>0x6061</code> 实际模式</th>
+                <th scope="col"><code>0x603F</code> 故障码 SDO</th>
+              </tr>
+            </thead>
+            <tbody id="servoCommsRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </section>
+  <div class="runbar" id="runbar" hidden><b id="runstate"></b><progress id="progress" max="1"></progress><button id="pause">本步后暂停</button><button id="next">单步</button></div>
+  <div id="desk">
+    <div class="panoOnly taskStrip">
+      <button data-panel="west">点动</button><button data-panel="east">点位</button><button data-panel="south">底栏</button>
+      <i class="divider"></i><button data-tool="flow">编程</button><button data-tool="drawing">手绘</button><button data-tool="io">I/O</button>
+      <button id="tinyGyh" aria-label="打开柑柚绘" title="柑柚绘 · F1"><img src="/gyh.png" alt=""></button><button id="fitLayout" title="恢复所有面板和默认尺寸">重置布局</button>
+    </div>
+    <div class="panoOnly grip" data-grip="west" title="拖动调整点动区 · 双击复位"></div>
+    <div class="panoOnly grip" data-grip="east" title="拖动调整点位区 · 双击复位"></div>
+    <div class="panoOnly grip" data-grip="south" title="拖动调整底栏 · 双击复位"></div>
+  <div id="teach" class="page">
+    <div class="teach-grid">
+      <section class="card pose-card">
+        <div class="title sceneTitle"><h2>实时姿态</h2><span id="age" class="hint"></span>
+          <button id="reference" title="查看机械臂尺寸">机械臂尺寸</button>
+        </div>
+        <div class="viewport">
+          <canvas id="robot" tabindex="0" aria-label="六轴模型，可拖动旋转、滚轮缩放"></canvas>
+          <div class="cameraBar">
+          <select id="camera" aria-label="标准视角"><option value="">视角</option><option value="iso">等轴测</option><option value="front">正视 XZ</option><option value="top">俯视 XY</option><option value="side">侧视 YZ</option></select>
+          <button id="showPath" aria-pressed="true" title="显示离线轨迹及示教点">轨迹</button>
+          <button id="showAxes" aria-pressed="true" title="坐标系">坐标</button>
+          <button id="showGrid" aria-pressed="true" title="参考网格">网格</button>
+          <button id="mapToggle" aria-pressed="true" title="显示局部 XY 投影">XY</button><button id="focusPt" title="聚焦选中点或法兰 · F">聚焦</button></div>
+          <div class="cornerTools">
+            <button id="labels" title="关节标注" aria-label="关节标注" aria-pressed="true"></button>
+            <button id="viewReset" title="复位视角" aria-label="复位视角"></button>
+            <button id="expand" title="放大或还原视图" aria-pressed="false" aria-label="放大或还原视图"></button>
+          </div>
+          <div class="zoomTools"><button id="zoomIn" title="放大" aria-label="放大"></button><button id="zoomOut" title="缩小" aria-label="缩小"></button></div>
+          <div class="viewfooter"><span>Shift 拖动平移　·　滚轮缩放</span></div>
+        </div>
+        <div id="playbar">
+          <button id="planNow" title="生成离线轨迹 · Ctrl+Enter">生成轨迹</button>
+          <button id="nearArc" hidden>近共线</button><button id="playPath" aria-label="播放离线轨迹" title="仅回放规划轨迹 · Space" disabled>▶</button>
+          <input type="range" min="0" max="1000" value="0" id="scrub" aria-label="轨迹回放进度" disabled>
+          <button id="pathInfo" title="查看投影、分支和规划用时" disabled>未规划</button>
+        </div><div class="telemetry"><div class="coords" id="pose" aria-label="末端位姿"></div><div class="coords" id="angles" aria-label="关节角反馈"></div></div>
+        <div class="row save">
+          <input id="pointname" title="下一次记录的点位名称" maxlength="64" aria-label="点位名称" placeholder="点位名称">
+          <button id="teachPoint">记录当前点</button>
+          <i class="divider"></i>
+          <button id="programTools" aria-expanded="false" aria-controls="programBox">示教编程</button>
+          <button id="recordTools" aria-expanded="false" aria-controls="recordBox">轨迹录制</button>
+        </div>
+        <div class="quick-teach tray" id="programBox" hidden>
+          <div class="title"><h3>插入流程指令</h3><span class="hint" id="insertion"></span><button class="trayClose" aria-label="收起示教编程">×</button></div>
+          <div id="quickEdit" class="row compact">
+            <button id="teachJ">记录并插入 MoveJ</button><button id="teachL">记录并插入 MoveL</button>
+            <button id="addVacuum">＋ 插入吸气</button><button id="addVent">＋ 插入放气</button><button id="addWait">＋ 插入等待</button>
+          </div>
+          <div class="row compact"><select id="updatePick" aria-label="要更新的点位"></select><button id="updatePoint">更新选中点</button></div>
+        </div>
+        <section class="tray" id="recordBox" hidden><div class="title"><h3>轨迹录制</h3><button class="trayClose" aria-label="收起轨迹录制">×</button></div><p class="hint" id="recordInfo">按反馈位置采样，停止录制后保存为路线。</p><div class="row"><input id="recordName" aria-label="录制路线名" placeholder="录制路线名"><button id="record">● 开始录制</button></div></section>
+      </section>
+      <section class="card jog-card">
+        <div class="title"><h2>手动点动</h2><div class="segment compact" id="jogMode"><button id="byStep" aria-pressed="true">单步</button><button id="byHold" aria-pressed="false">长按连续</button></div></div>
+        <div class="segment"><button id="cart" aria-pressed="true">直角坐标</button><button id="joint" aria-pressed="false">关节运动</button></div>
+        <div id="settings"></div><div id="presets"></div>
+        <div class="title keyrow"><span class="hint" id="jogHint"></span><label><input id="keyboard" type="checkbox"> 键盘点动</label></div>
+        <div id="axes"></div>
+        <div class="bottom-hint" id="precision"></div>
+      </section>
+    </div>
+    <section class="card quick-io"><div><h2>工具输出</h2><span class="hint">点击立即切换</span></div><div id="quickPorts"></div></section>
+  </div>
+  <div id="library" class="page" hidden>
+    <section class="card"><div class="title"><h2>示教点 <span id="pcount"></span></h2><div class="row"><button id="newPoint">手动输入</button><button class="primary" id="capture">＋ 记录当前点</button></div></div>
+      <div id="pointDesk">
+        <div class="wsActions ptOps">
+          <button id="ptCopy">复制</button><button id="ptPaste">粘贴</button><button id="ptDup">副本</button><button id="ptDrop" class="danger">删除</button>
+          <button id="ptUndo" title="撤销 · Ctrl+Z">↶</button><button id="ptRedo" title="重做 · Ctrl+Y">↷</button>
+        </div>
+        <div class="ptLine ptHead"><input type="checkbox" id="ptAll" aria-label="全选示教点"><span>名称</span><span>X mm</span><span>Y mm</span><span>Z mm</span></div>
+        <div id="points" tabindex="0" aria-label="示教点表"></div>
+        <div id="ptEdit"></div>
+        <div class="wsActions ptPlan"><button id="ptJ" title="按表格顺序插入关节运动">关节 J</button><button id="ptL" title="按表格顺序插入直线">直线 L</button><button id="ptC" title="选择辅助点和终点，或选择起点、辅助点和终点">圆弧 C</button><button id="ptMore">更多操作</button></div>
+      </div>
+    </section>
+    <section class="card"><div class="title"><h2>路线 <span id="rcount"></span></h2><div class="row"><button id="toDraw">手绘路径</button><button id="newRoute" class="primary">＋ 组合点位</button></div></div>
+      <div id="routes"></div>
+    </section>
+  </div>
+  <div id="flow" class="page" hidden>
+    <div class="card flowbar"><input id="projectName" aria-label="工程名称" maxlength="64">
+      <div class="row"><button id="example">示例程序</button><button id="preview">轨迹预览</button><button id="single">单步执行</button><button id="run" class="primary">▶ 运行程序</button></div>
+    </div>
+    <div class="program-grid">
+      <section class="card palette"><h2>添加指令</h2><div id="toolbox"></div></section>
+      <section class="card tree"><div class="title"><h2>程序流程</h2><div class="row"><button id="undo" class="plain">撤销</button><button id="clearFlow" class="plain">清空</button></div></div>
+        <div id="steps"></div><div class="hint" id="flowtip"></div></section>
+      <section class="card inspector"><div class="title"><h2>指令参数</h2><span id="selectedType" class="badge"></span></div><div id="inspector"></div></section>
+    </div>
+  </div>
+  <div id="drawing" class="page" hidden></div>
+  <div id="io" class="page" hidden>
+    <section class="card"><div class="title"><h2>数字输出 <span>DO</span></h2><button id="clear" class="danger">全部关闭</button></div><div class="ports" id="outputs"></div>
+    <p class="hint">显示最近发送的指令。DO0 / DO1 和 DO4 / DO5 分别互锁，换向间隔至少 50 ms。全部关闭同时取消正在执行的程序。</p></section>
+    <section class="card"><div class="title"><h2>数字输入 <span>DI</span></h2><span id="diHint" class="hint"></span></div><div class="ports" id="inputs"></div></section>
+  </div>
+  <div id="history" class="page" hidden><section class="card"><div class="title"><h2>运行记录</h2><span class="hint">最近 40 条</span></div><div id="diagnosis" hidden></div><div id="log"></div><div id="gyhSlot"></div></section></div>
+  </div><footer><span id="wsMode">标准</span><span class="logIcon"></span><button id="last" class="plain"></button><span id="storage"></span><span class="version">V2.0</span></footer>
+</main>
+<div id="ptMenu" class="wsPop" hidden></div><div id="shade" hidden></div><dialog id="dlg" aria-labelledby="dialogTitle"><div class="title"><h2 id="dialogTitle"></h2><button aria-label="关闭" id="close">×</button></div><div id="content"></div><div class="dialog-actions row" id="dialogActions"></div></dialog>
+</body></html>

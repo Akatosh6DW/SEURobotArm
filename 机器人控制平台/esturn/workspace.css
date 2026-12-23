@@ -1,0 +1,491 @@
+/* ESTURN / dual workspace. The robot canvas and editing controls stay mounted. */
+:root{--ui:13px;--dock:9px;--errorInk:#b33243}
+:root[data-theme=dark]{--errorInk:#ffa0aa}
+button,input,select{font-variant-numeric:tabular-nums}
+button:focus-visible,.ptRecord:focus-visible{outline-offset:-2px}
+button:disabled{cursor:default}
+#desk,.page,.program-grid,.taskStrip,.ptRecord,.ptHead{min-width:0;min-height:0}
+.wsTools,.wsActions,#playbar,.cameraBar{display:flex;align-items:center;gap:5px}
+.wsTools{flex:none}
+.wsTools button,#playbar button,.wsActions button{min-height:29px;font-size:var(--ui);padding:4px 9px}
+.wsTools button{min-height:32px;font-weight:600}
+#searchCmd span{font:12px var(--mono);color:var(--muted)}
+#flip,#planNow,#displayBtn[aria-expanded=true],.wsActions button[aria-pressed=true],.ptApply{color:var(--teal);background:var(--tint);border-color:var(--line)}
+#flip{min-width:49px}
+.wsPop{position:fixed;z-index:46;max-height:calc(100dvh - var(--head-h,60px) - 15px);overflow:auto;top:calc(var(--head-h,60px) + 6px);padding:16px;border:1px solid var(--border);background:var(--surface);color:var(--ink);width:min(352px,96vw);border-radius:12px;box-shadow:0 12px 36px #17143524}
+.wsPop .title{margin:0}
+#dismissLayout{padding:0;min-height:26px;width:26px;font-size:18px;border:0}
+.wsPop .wsLabel{font-size:12px;color:var(--muted);margin:12px 0 6px}
+.wsPop .wsActions{flex-wrap:wrap}.wsPop .wsActions+.wsActions{border-top:1px solid var(--soft);margin-top:12px;padding-top:12px}
+.wsPop .wsActions button{flex:auto;padding-inline:6px}
+#wsMode{color:var(--teal);font-weight:600;flex:none}
+#gyhFix{padding:12px 18px;gap:8px;flex-wrap:wrap;border-top:1px solid var(--g-rule)}
+#gyhFix button{font-size:13px}
+#gyhPanel{z-index:24}
+.miniGyh .buddy .gyhBubble,.compactNav .buddy .gyhBubble{display:none}
+.miniGyh .buddy .gyhFigure,.compactNav .buddy .gyhFigure{width:50px;margin:auto;border-radius:50%;background:var(--tint)}
+.compactNav .navband .buddy{display:block;padding:4px 0}
+.compactNav .appearance{margin-top:8px}
+#ptMenu{top:auto;display:grid;width:182px;padding:6px;max-height:min(440px,80dvh)}
+#ptMenu button,.cmdList button{border:none;justify-content:space-between;min-height:30px;font-weight:500}
+#ptMenu .go{color:var(--amber);border-top:1px solid var(--border)}
+.cmdList{max-height:46vh;overflow:auto;display:grid;gap:3px}
+.cmdList button:disabled{opacity:.9}.cmdList button small{color:var(--teal)}
+.cmdList kbd{font:12px var(--mono);background:var(--panel);border:1px solid var(--soft);border-radius:5px;padding:4px 8px;color:var(--medium)}
+.arcSample{display:flex;gap:6px;align-items:flex-end;justify-content:center;background:var(--panel);border-radius:12px;padding:16px;overflow:hidden}
+.arcSample span{font:600 13px var(--mono);color:var(--teal);text-align:center;position:relative}
+.arcSample span:nth-child(2){margin-bottom:70px}
+.arcSample span:nth-child(2):after{content:"";position:absolute;top:22px;left:50%;transform:translateX(-50%);width:200px;height:70px;border:3px solid var(--teal);border-bottom:0;border-radius:105px 105px 0 0}
+#toast{font-size:13px;line-height:1.5;padding:9px 15px}
+#toast:not(.error){top:auto;bottom:30px}
+#toast.error.canLocate{cursor:pointer;pointer-events:auto}
+#toast.error.canLocate:after{content:"  ↗ 定位";font-weight:700}
+#diagnosis{color:var(--errorInk);display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin-bottom:4px;overflow:auto;flex:none;max-height:56%}
+#diagnosis button{padding:3px 6px;font-size:12px;min-height:24px}
+#diagnosis .diagMsg{border:0;justify-content:flex-start;white-space:normal;text-align:left;color:var(--errorInk);flex-basis:100%;background:color-mix(in srgb,var(--errorInk) 9%,transparent)}
+#log .error{cursor:pointer;color:var(--errorInk)}
+input[aria-invalid=true],input:invalid{border-color:var(--errorInk);background:color-mix(in srgb,var(--errorInk) 7%,var(--surface))}
+input[type=number]:focus::-webkit-inner-spin-button,input[type=number]:hover::-webkit-inner-spin-button{opacity:1}
+#steps .node.failed{color:var(--errorInk);background:color-mix(in srgb,var(--errorInk) 8%,var(--surface))}
+#steps .node.running{color:var(--cyan);background:color-mix(in srgb,var(--cyan) 9%,var(--surface))}
+#steps .node.running.paused{color:var(--amber);background:color-mix(in srgb,var(--amber) 8%,var(--surface))}
+.cameraBar{position:absolute;top:10px;left:10px;gap:3px}
+.viewport .cameraBar button,.cameraBar select{border:1px solid var(--border);width:auto;padding:4px 7px;font:500 12px "Microsoft YaHei UI",sans-serif;min-height:28px;border-radius:5px;background:var(--surface);color:var(--medium);box-shadow:none}
+.cameraBar select{width:71px;padding-inline:4px}
+#playbar{margin:6px 14px 0;gap:9px}
+#playbar input{padding:0;flex:1;min-height:22px;accent-color:var(--bright);width:50px}
+#playbar button{min-height:27px;font-size:12px;padding:3px 8px}
+#pathInfo{border:0;background:none;color:var(--teal);font:600 12px var(--mono);max-width:43%;overflow:hidden}
+#pathInfo:disabled{color:var(--muted);opacity:1}
+.telemetry{padding-block:10px}
+#pointDesk{display:flex;flex-direction:column;min-height:0;gap:7px}
+#points{min-height:60px;max-height:40vh;overflow:auto;scrollbar-width:thin;flex:auto}
+.ptLine{display:grid;grid-template-columns:20px minmax(64px,1.6fr) repeat(3,minmax(0,1fr));align-items:center;gap:4px;padding:0 8px;min-height:36px;border-bottom:1px solid var(--soft);cursor:pointer}
+.ptLine input[type=checkbox]{margin:0;min-height:14px;width:14px;height:14px}
+.ptLine span,.ptLine b{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.ptLine span:nth-child(n+3){text-align:right;font:13px var(--mono)}
+.ptLine b{font-weight:600;font-size:13px}
+.ptRecord:hover,.ptHead{background:var(--panel)}
+.ptHead{cursor:default;font-size:12px;color:var(--muted);border-radius:5px;border-bottom:0;min-height:28px}
+.ptHead span:nth-child(n+3){font-size:12px}
+.ptRecord.picked{background:var(--tint);color:var(--teal);box-shadow:inset 3px 0 var(--teal)}
+.ptRecord[data-drop=before]{border-top:2px solid var(--teal)}
+.ptRecord[data-drop=after]{border-bottom:2px solid var(--teal)}
+.ptOps{gap:5px;flex-wrap:wrap}
+#ptUndo{margin-left:auto}
+#ptEdit{border-top:1px solid var(--soft);padding-top:7px}
+#ptEdit:empty{display:none}
+.ptEditBar{gap:6px;flex-wrap:nowrap;margin-bottom:6px}
+.ptEditBar input{flex:1;font-size:13px;font-weight:600}
+.ptEditBar select{width:98px;font-size:13px}
+.ptGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.ptGrid label.field{font:600 13px var(--mono);color:var(--muted)}
+.ptGrid input{padding:6px;font:13px var(--mono);color:var(--ink)}
+.ptNote{display:block;font-size:12px;color:var(--amber);margin-top:3px}.ptNote:empty{display:none}
+.ptPlan button{color:var(--teal);font-weight:600}
+.hasDraft .ptApply{background:var(--bright);color:#fff}
+.panoOnly{display:none}
+[data-density=tight]{--gap:9px;--pad:10px;--dock:6px}
+[data-density=tight] .card:not(.pose-card){padding:10px}
+[data-density=tight] .save,[data-density=tight] .telemetry{padding-block:6px}
+[data-density=tight] .jog-card{gap:5px}
+[data-density=tight] .ptLine{min-height:27px}
+[data-density=tight] #steps .node{padding-block:6px}
+@media(min-width:901px){
+ .head{gap:clamp(7px,.84vw,19px)}
+ .file{flex-wrap:nowrap}
+ #projectTitle{max-width:10vw}
+ #library{grid-template-columns:minmax(0,1.62fr) minmax(280px,1fr);align-items:start}
+ #library .ptGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #library .item{flex-wrap:wrap;gap:6px}
+ #library .item>div:first-child{min-width:0;flex-basis:100%}
+ #library .item .row{gap:4px;flex-wrap:wrap}
+ #library .item button{font-size:12px;padding:4px 7px}
+}
+@media(max-width:1350px){
+ #searchCmd span,.override>span{display:none}.override{padding-left:7px;gap:5px}
+ .headbuttons button{padding-inline:9px}.statuses{gap:9px}.headbuttons{gap:5px}
+ .wsTools button{padding-inline:7px}#projectTitle{max-width:9vw}
+}
+@media(min-width:901px) and (max-width:1140px){
+ .brand{width:58px;padding-left:10px}.brand div{display:none}
+ .file{gap:0}.head{gap:5px;padding-right:8px}.headbuttons button{padding-inline:6px}
+ #projects{gap:3px;font-size:13px;margin-right:0}.wsTools{gap:3px}#displayBtn svg{display:none}
+ .override{border:0;padding-left:0}#override{width:58px}#stop{min-width:62px}
+ .wsTools button{padding-inline:5px}#ratio{font-size:12px}
+ .statuses{gap:6px}#mode{padding:4px}
+}
+@media(max-width:1030px){
+ .wsTools button{font-size:12px}
+ .save button svg,.save .divider,.sceneTitle h2 svg{display:none}
+ .save{padding:7px;gap:4px}.save button{font-size:12px;padding-inline:5px}
+ .cameraBar{left:5px;gap:2px}.cameraBar select{width:57px}
+ .viewport .cameraBar button{padding:3px 4px}
+ .cornerTools{right:5px;gap:2px}
+ .cornerTools button{width:26px;min-height:27px}
+ .ptGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+/* Overview grid. The grip tracks never consume a collapsed panel's width. */
+:root.allIn{--bar:clamp(50px,6.5vh,66px);--gap:8px;--pad:9px;--side:0px}
+.allIn .brand{width:156px;padding-left:13px;gap:7px}
+.allIn .brand div{display:block;font-size:18px}
+.allIn body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.allIn header{flex:none}
+.allIn main.wrap{margin:0;width:100%;padding:7px 9px 0;flex:1;display:flex;flex-direction:column;min-height:0}
+.allIn .navband,.allIn .quick-io,.allIn #projectName,.allIn #precision{display:none}
+.allIn #desk{flex:1;display:grid;grid-template-columns:var(--west) var(--westGap) minmax(0,1fr) var(--eastGap) var(--east);
+ grid-template-rows:40px minmax(0,1fr) var(--southGap) var(--south)}
+.allIn #teach,.allIn #flow,.allIn .teach-grid{display:contents}
+.allIn .card{padding:var(--dock);min-height:0;border-radius:9px;scrollbar-width:thin}
+.allIn .title{min-height:24px;gap:5px;margin:0 0 5px;flex-wrap:nowrap}
+.allIn h2{font-size:14px;white-space:nowrap;gap:5px}
+.allIn .card button,.allIn .card input,.allIn .card select,.allIn .taskStrip button{font-size:13px;min-height:27px;padding:3px 7px;gap:4px}
+.allIn .taskStrip,.allIn .flowbar{grid-row:1;display:flex;align-items:start;gap:5px;flex-wrap:nowrap;min-width:0}
+.allIn .taskStrip{grid-column:1/4}
+.allIn .taskStrip button,.allIn .flowbar button{min-height:32px;padding-inline:11px}
+.allIn .taskStrip .divider{margin:6px}
+.allIn .taskStrip button[aria-pressed=true]{background:var(--tint);color:var(--teal);border-color:var(--line)}
+.allIn .taskStrip button[data-tool][aria-pressed=true]{background:var(--medium);color:var(--surface);border-color:var(--medium)}
+.allIn .flowbar{grid-column:3/6;justify-self:end;justify-content:flex-end;padding:0;box-shadow:none;border:0;background:none}
+.allIn .flowbar .row{flex-wrap:nowrap}
+.allIn .jog-card{grid-column:1;grid-row:2;gap:6px;overflow:auto}
+.allIn .pose-card{grid-column:3;grid-row:2;padding:0}
+.allIn #library{align-items:stretch;grid-column:5;grid-row:2;display:flex;flex-direction:column;gap:6px;min-height:0}
+.allIn #history{grid-column:5;grid-row:4;grid-template-rows:minmax(0,1fr)}
+.allIn .program-grid,.allIn #drawing,.allIn #io{grid-column:1/4;grid-row:4;min-height:0}
+.allIn #drawing,.allIn #io{overflow:auto;scrollbar-width:thin}
+.allIn #io{grid-template-columns:repeat(2,minmax(0,1fr))}
+.allIn #io .card{min-height:max-content}
+.allIn .ports{grid-template-columns:repeat(4,1fr);gap:4px}
+.allIn #io .port{padding:5px;display:flex;justify-content:space-between;align-items:center}
+.allIn #io .port b,.allIn #io .port small{font-size:12px}
+.allIn:not([data-dock=flow]) .program-grid,.westOff.allIn .jog-card,.eastOff.allIn #library,.eastOff.allIn #history,
+.southOff.allIn :is(#drawing,#io,.program-grid,#history),.westOff [data-grip=west],.eastOff [data-grip=east],.southOff [data-grip=south]{display:none!important}
+.allIn .grip{display:grid;place-items:center;cursor:col-resize;touch-action:none;grid-row:2;user-select:none}
+.grip[data-grip=west]{grid-column:2}.grip[data-grip=east]{grid-column:4}
+.allIn .grip[data-grip=south]{grid-row:3;grid-column:1/-1;cursor:row-resize}
+.grip:after{content:"";width:3px;height:32px;background:color-mix(in srgb,var(--muted) 45%,transparent);border-radius:4px}
+.grip[data-grip=south]:after{height:3px;width:48px}
+.grip:hover:after,.grip:active:after{background:var(--bright)}
+.allIn .jog-card .title{margin:0;flex:none}
+.allIn #jogMode,.allIn .jog-card>.segment{padding:2px}
+.allIn #jogMode button{font-size:12px;min-height:24px;padding:3px 7px}
+.allIn #settings{gap:4px;margin:0}
+.allIn .settingrow{grid-template-columns:35px 1fr 1fr;gap:5px}
+.allIn .settingrow input{padding:4px 31px 4px 6px;font:600 14px var(--mono)}
+.allIn .unit{font-size:11px;right:5px}
+.allIn #presets{gap:4px}
+.allIn #presets button{padding:2px;min-height:25px}
+.allIn #presets span{display:none}
+.allIn .keyrow{padding-top:4px}
+.allIn .keyrow label{gap:4px;white-space:nowrap}
+.allIn .keyrow input{min-height:14px;padding:0}
+.allIn #axes{margin:0;grid-template-rows:repeat(6,minmax(29px,1fr))}
+.allIn .axis{grid-template-columns:24px minmax(75px,1fr) .82fr .82fr;gap:5px;min-height:29px}
+.allIn .axis strong,.allIn .axis button{font-size:14px}
+.allIn .axis button{padding:2px;min-height:26px;height:min(85%,41px)}
+.allIn .axis kbd{font-size:11px;padding:0}
+.allIn .sceneTitle{height:36px;margin:0;padding:0 11px;flex:none}
+.allIn #reference{font-size:12px;border:0;padding:0}
+.allIn .viewport{margin:0 7px;min-height:0;flex:1}
+.allIn #playbar{margin:4px 9px 0;gap:6px}
+.allIn #playbar button{padding:3px 7px;min-height:25px;font-size:12px}
+.allIn .telemetry{padding:6px 4px;flex:none}
+.allIn .telemetry .coords strong{font-size:14px}
+.allIn .telemetry .coords div{gap:0 1px}
+.allIn .save{padding:6px 9px;gap:5px}
+.allIn .save input{min-width:46px}
+.allIn .save button{min-height:29px}
+.allIn .tray{bottom:44px;max-height:calc(100% - 54px);overflow:auto}
+.allIn .tray .title{min-height:25px;height:auto}
+.allIn .thinView .save svg,.allIn .thinView .divider,.allIn .thinView .telemetry small,.allIn .thinView .viewfooter{display:none}
+.allIn .thinView .telemetry .coords strong{font-size:12px}
+.allIn .thinView .save{gap:3px;padding-inline:4px}
+.allIn .thinView .save button{padding-inline:4px;font-size:12px}
+.allIn .thinView .cameraBar{left:5px;gap:2px}
+.allIn .thinView .cameraBar button{padding:3px;font-size:12px}
+.allIn .thinView .cameraBar select{width:53px}
+.allIn .thinView .viewport .cornerTools{right:5px;gap:2px}
+.allIn .thinView .cornerTools button{width:25px;min-height:26px}
+.allIn .thinView #reference svg{display:none}
+.allIn .viewport button{padding:0;font-size:12px;min-height:28px}
+.allIn .viewport .cameraBar button{padding-inline:6px}
+.allIn .cameraBar select{font-size:12px}
+.allIn .viewport .cameraBar [aria-pressed=true]{background:var(--tint);color:var(--teal)}
+.allIn #library .card{overflow:auto;display:flex;flex-direction:column;min-height:0}
+.allIn #library .card:first-child{flex:1}
+.allIn #library .card:last-child{flex:none;max-height:34%}
+.allIn #library .card:last-child .title{margin:0}
+.allIn #library .title>.row{gap:4px}
+.allIn #library .title button{font-size:12px}
+.allIn #library .title h2 span{font-size:12px;color:var(--muted)}
+.allIn #pointDesk{flex:1;min-height:0;gap:5px}
+.allIn #points{min-height:62px;flex:1 1 0;max-height:none}
+.allIn #points .empty{padding:12px 4px}
+.allIn #routes .empty{display:none}
+.allIn #routes:not(:has(.item)){display:none}
+.allIn #routes .item{padding-block:8px;gap:4px}
+.allIn .ptLine{gap:3px;min-height:29px;padding:0 5px;grid-template-columns:17px minmax(60px,1.3fr) repeat(3,minmax(0,1fr))}
+.allIn .ptLine input[type=checkbox]{min-height:14px;padding:0}
+.allIn .ptLine span:nth-child(n+3){font-size:12px}
+.allIn .ptHead{min-height:23px}
+.allIn .ptGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.allIn .ptGrid label.field{display:flex;align-items:center;gap:4px;font:600 12px var(--mono)}
+.allIn .ptGrid input{flex:1;font:13px var(--mono);padding:3px 4px;min-height:26px}
+.allIn #ptEdit{padding-top:4px}
+.allIn .ptEditBar{gap:4px;margin-bottom:4px}
+.allIn .ptEditBar input{flex:1;min-width:50px}
+.allIn .ptEditBar select{width:86px}
+.allIn .ptPlan,.allIn .ptOps{gap:4px;flex-wrap:nowrap}
+.allIn .ptPlan button,.allIn .ptOps button{min-height:26px;font-size:12px;padding:3px 6px;flex:auto}
+.allIn .ptPlan button{font-size:13px}
+.allIn .ptOps button:nth-last-child(-n+2){max-width:37px}
+.allIn .smallPoints #library .wsActions button{font-size:12px;padding-inline:3px}
+.allIn .smallPoints #library .title button{padding-inline:4px}
+.allIn .smallPoints .ptGrid input{padding:3px 1px;font-size:12px}
+.allIn #flow .program-grid{align-items:stretch;gap:8px;grid-template-columns:clamp(146px,13vw,217px) minmax(0,1fr) clamp(248px,23vw,390px)}
+.allIn #flow .program-grid>.card{padding:var(--dock);max-height:none;overflow:auto;min-height:0}
+.allIn #flow .program-grid .tree{display:flex;flex-direction:column;overflow:hidden}
+.allIn #flow .tree .title{margin:0;gap:1px}
+.allIn #flow .tree .title>.row{gap:1px}
+.allIn #flow .tree .title button,.allIn #routineBar button{padding:3px 5px;min-height:25px;font-size:12px}
+.allIn #routineBar{padding:3px 0;margin:0;gap:4px;flex-wrap:nowrap}
+.allIn #routineBar select{min-height:26px;padding:2px 7px;font-size:12px}
+.allIn #flowtip{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;flex:none}
+.allIn #flow #steps{min-height:0;flex:1;max-height:none;padding:0 4px 0 0}
+.allIn #steps .node{padding:4px 7px;margin:2px 0;min-height:29px}
+.allIn #steps .desc,.allIn #steps .node .op{font-size:13px}
+.allIn #steps .empty{padding:12px}
+.allIn #steps .append{min-height:26px;font-size:12px;margin:2px}
+.allIn #steps .branch{margin:3px 0 3px 14px}
+.allIn #flow .palette h2{position:static;padding:0;margin:0}
+.allIn #flow .palette h3{font-size:12px;margin:7px 0 2px}
+.allIn #flow .palette button{font-size:13px;min-height:28px;padding:3px 7px;margin-top:4px}
+.allIn .palette button span{font-size:12px}
+.allIn #inspector{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-items:end}
+.allIn #inspector>*{grid-column:1/-1;margin:0;min-width:0}
+.allIn #inspector>.field{gap:2px;font-size:12px;grid-column:span 1}
+.allIn #inspector>.field:only-of-type{grid-column:1/-1}
+.allIn #inspector>.row{gap:5px;display:flex;flex-wrap:nowrap}
+.allIn #inspector>.row button{flex:1;padding-inline:4px;font-size:12px}
+.allIn #inspector .hint{font-size:12px;line-height:1.45}
+.allIn #inspector input,.allIn #inspector select{padding:3px 4px}
+.allIn #history>.card{display:flex;flex-direction:column;overflow:hidden;padding-bottom:5px}
+.allIn #history .title{flex:none}
+.allIn #history .hint{font-size:12px}
+.allIn #log{flex:1;overflow:auto;scrollbar-width:thin}
+.allIn #log div{padding:5px 2px;line-height:1.4;font-size:12px}
+.allIn #log time{font-size:12px;margin-right:10px}
+.allIn #gyhSlot{margin-top:5px}
+.allIn .buddy{display:block;padding:0;margin:0;border-radius:8px;background:linear-gradient(105deg,var(--g-warm),var(--g-surface));border:1px solid var(--g-rule)}
+.allIn #gyhButton{display:flex;align-items:center;min-height:0;width:100%;padding:0;gap:6px}
+.allIn #gyhButton .gyhFigure{height:70px;width:67px;object-fit:contain;align-self:end;margin:0 0 0 6px}
+.allIn #gyhButton .gyhBubble{display:block;border:none;flex:1;background:none;padding:4px 6px 4px 0}
+.allIn #gyhButton .gyhMiniHead{font-size:13px}
+.allIn #gyhButton .gyhMiniStatus,.allIn #gyhButton .gyhMiniHead img{display:none}
+.allIn #gyhButton #advice{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:0;font-size:12px;line-height:1.45}
+.allIn .shortDock #gyhButton .gyhFigure{height:45px;width:43px}
+.allIn .shortDock #gyhButton .gyhMiniHead{display:none}
+.allIn.miniGyh #gyhButton .gyhBubble{display:none}
+.allIn.miniGyh #gyhButton .gyhFigure{width:38px;height:38px;margin:auto}
+.allIn.miniGyh .buddy{margin-left:auto;width:40px}
+.allIn #gyhPanel{left:auto;right:14px;bottom:20px}
+.allIn footer{height:26px;flex:none}
+.allIn .runbar,.allIn #sessionInfo{padding:4px 10px;flex:none;margin-bottom:5px}
+.allIn .runbar button{min-height:26px;padding:2px 6px}
+.allIn .shallow .jog-card{gap:2px;padding:5px 8px}
+.allIn .shallow .settingrow input{min-height:25px}
+.allIn .shallow .jog-card>.segment button{min-height:24px}
+.allIn .shallow #axes{grid-template-rows:repeat(6,minmax(27px,1fr))}
+.allIn .shallow .axis{min-height:27px}
+.allIn .shallow .axis button{min-height:24px}
+.allIn .shallow .sceneTitle{height:30px}
+.allIn .shallow .telemetry{padding-block:4px}
+.allIn .shallow .save{padding-block:4px}
+.allIn .shallow #library .card{padding:6px}
+.allIn .shallow #pointDesk{gap:3px}
+.allIn .shallow #points{min-height:49px}
+.allIn .shortDock #flowtip{display:none}
+@media(min-width:1650px) and (min-height:980px){
+ .allIn:not([data-density=tight]){--dock:14px}
+ .allIn .card h2{font-size:16px}
+ .allIn .card button,.allIn .card select,.allIn .card input{min-height:32px}
+ .allIn .jog-card{gap:10px}.allIn .axis button,.allIn .axis strong{font-size:16px}
+ .allIn #flow .palette button{padding:6px 8px}
+ .allIn #steps .node{padding:8px 10px}
+ .allIn .ptLine{min-height:35px}
+ .allIn #gyhButton .gyhFigure{height:92px;width:88px}
+ .allIn #log div{font-size:13px}
+ .allIn .ptGrid input{font-size:14px}
+ .allIn .telemetry .coords strong{font-size:16px}
+}
+@media(max-width:1150px){
+ .allIn .brand{width:50px;padding-left:7px}.allIn .brand div{display:none}
+ .allIn .taskStrip button,.allIn .flowbar button{padding-inline:6px;font-size:12px}
+ .allIn #flow .program-grid{grid-template-columns:114px minmax(0,1fr) 203px;gap:5px}
+ .allIn #flow .palette button{font-size:12px;padding:4px;gap:1px}
+ .allIn #flow .palette button span,.allIn #flow .tree .title h2,.allIn .title h2 svg{display:none}
+ .allIn #flow .tree .title>.row{flex:1;justify-content:space-between}
+ .allIn #flow .tree .title button{padding-inline:3px}
+ .allIn #jogHint{max-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .allIn #jogMode button{padding-inline:5px}
+ .allIn .axis{gap:3px}.allIn .axis strong{font-size:13px}
+ .allIn .axis kbd{display:none}
+ .allIn .settingrow input{padding-right:23px}
+ .allIn .axis small{font-size:11px}
+}
+@media(max-height:680px){
+ .allIn #desk{grid-template-rows:34px minmax(0,1fr) var(--southGap) var(--south)}
+ .allIn .taskStrip button,.allIn .flowbar button{min-height:27px}
+ .allIn .jog-card .settingrow.hint,.allIn .viewfooter{display:none}
+ .allIn .sceneTitle{display:none}
+ .allIn .viewport{margin-top:5px}
+ .allIn .keyrow{padding:0}
+ .allIn .card .telemetry{padding-block:2px}
+ .allIn footer{height:21px}
+ .allIn #history .title{display:none}
+ .allIn #flow .program-grid>.card{padding:5px}
+}
+@media(max-width:900px){
+ .allIn header{height:auto}
+ .allIn #desk{min-width:853px;min-height:483px}
+ .allIn main.wrap{overflow:auto}
+ .allIn #toolbox{display:grid}
+ .allIn #flow .palette{grid-column:auto}
+ .allIn .taskStrip{min-width:460px}
+}
+
+
+.unitwrap input[type=number]:is(:hover,:focus)::-webkit-inner-spin-button{display:block}
+.allIn .settingrow .unit{font-size:11px;right:4px}
+.allIn #ptEdit,.allIn .ptPlan,.allIn .ptHead,.allIn .ptOps{flex:none}
+.allIn #library .card:first-child{min-height:0}
+.allIn #library #pointDesk{flex:auto}
+.allIn .jog-card .settingrow.hint{min-height:0}
+.allIn #presets button{font-size:12px}
+.allIn .pose-card .telemetry .coords div{min-width:0}
+.allIn .thinView .telemetry .coords strong{letter-spacing:-.4px}
+.allIn .thinView .telemetry .coords div{display:flex;flex-direction:column;align-items:center}
+.allIn .thinView .telemetry .coords strong{margin:0}
+.allIn .taskStrip{pointer-events:none}
+.allIn .taskStrip button{pointer-events:auto}
+.allIn .taskStrip,.allIn .flowbar{border-radius:0}
+
+.bindings{background:var(--panel);border-radius:7px;padding:7px 10px;max-height:170px;overflow:auto}
+.bindings summary{cursor:pointer;color:var(--teal);font-weight:600}
+.bindings label.field{display:inline-flex;align-items:center;width:48%;margin:4px 1%}
+#nearArc{color:var(--errorInk);background:var(--surface)}
+.allIn .thinView #mapToggle{display:none}
+.allIn .shallow #axes{flex:1}
+.allIn .shallow .keyrow{min-height:20px}
+.allIn .shallow .settingrow.hint{line-height:15px}
+.allIn .shallow .axis{min-height:26px}
+.allIn .shallow #axes{grid-template-rows:repeat(6,minmax(26px,1fr))}
+.allIn .shallow #presets button{min-height:24px}
+.allIn .shallow .jog-card #settings{gap:3px}
+.allIn .shallow .jog-card .title{min-height:22px}
+.allIn .shallow .jog-card .bottom-hint{display:none}
+.allIn .micro #presets,.allIn .micro #jogHint,.allIn .micro .ptOps,.allIn .micro .settingrow.hint{display:none}
+.allIn .micro .jog-card{position:relative}
+.allIn .micro .jog-card .keyrow{border:0;justify-content:flex-end}
+.allIn .micro #axes{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,minmax(30px,1fr));column-gap:6px;grid-auto-flow:column}
+.allIn .micro .axis{grid-template-columns:minmax(0,1fr) 28px 28px;gap:2px}
+.allIn .micro .axis>span:first-child,.allIn .micro .axis small{display:none}
+.allIn .micro .axis strong{font-size:12px}
+.allIn .micro .axis button{font-size:12px;padding-inline:0}
+.allIn .micro .axis kbd{display:none}
+.allIn .micro #library .card:last-child{padding-block:1px}
+.allIn .micro #library .card:first-child{padding:4px}
+.allIn .micro #points{min-height:28px}
+.allIn .micro .ptLine{min-height:25px}
+.allIn .micro .ptHead{min-height:20px}
+.allIn .micro .ptGrid input{min-height:23px}
+.allIn .micro .ptEditBar{margin-bottom:2px}
+.allIn .micro #ptEdit{padding-top:1px}
+.allIn .micro #library{gap:3px}
+.allIn .micro .ptNote{font-size:12px}
+.allIn .micro .ptGrid{gap:2px}
+.allIn .micro .ptPlan button{min-height:24px}
+.allIn .micro #library .title{margin-bottom:2px}
+.allIn .smallPoints .ptRecord span:nth-child(n+3){font-size:12px;letter-spacing:-.4px}
+.allIn .thinView .cameraBar button{padding-inline:3px}
+.allIn .thinView .zoomTools{right:4px}
+.allIn .thinView .zoomTools button{min-height:24px;width:24px}
+.allIn .thinView .telemetry .coords strong{font-size:12px}
+.allIn #desk.micro .sceneTitle{display:none}
+.allIn #desk.micro .viewport{margin-top:5px}
+.allIn .micro #playbar button{padding-inline:4px}
+@media(max-height:680px) and (min-width:901px){
+ :root:not(.allIn){--bar:50px;--pad:6px;--gap:7px;--ioHeight:55px}
+ :root:not(.allIn) .teach-grid{min-height:calc(100dvh - 145px)}
+ :root:not(.allIn) .viewport{min-height:230px}
+ :root:not(.allIn) .sceneTitle{height:34px}
+ :root:not(.allIn) .jog-card{gap:3px;padding-block:6px}
+ :root:not(.allIn) .jog-card .title{min-height:22px}
+ :root:not(.allIn) #axes{grid-template-rows:repeat(6,minmax(28px,1fr))}
+ :root:not(.allIn) .axis button{min-height:26px;padding:2px}
+ :root:not(.allIn) .unitwrap input,:root:not(.allIn) .segment button{min-height:25px;padding-block:2px}
+ :root:not(.allIn) .bottom-hint{display:none}
+ :root:not(.allIn) .save,:root:not(.allIn) .telemetry{padding-block:5px}
+ :root:not(.allIn) .quick-io{padding-block:5px}
+ :root:not(.allIn) .quick-io #quickPorts button{min-height:34px}
+ :root:not(.allIn) footer{height:27px}
+ :root:not(.allIn) .navband nav button{height:36px}
+ :root:not(.allIn) .navband .gyhFigure{width:54px}
+ .allIn footer .plain{min-height:19px}
+}
+@media(max-width:1000px){
+ #mapToggle{display:none}
+ .allIn .micro #axes{column-gap:4px}
+ .allIn .micro .jog-card{padding-inline:4px}
+ .allIn .micro .axis{grid-template-columns:minmax(0,1fr) 27px 27px}
+}
+
+/* Keep a complete pen surface beside independently scrollable drawing settings. */
+.allIn #drawing{overflow:hidden;grid-template-rows:minmax(0,1fr)}
+.allIn .draw-layout{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) minmax(248px,34%);min-height:0;align-items:stretch}
+.allIn .draw-workspace,.allIn .draw-board{min-height:0;display:flex;flex-direction:column}
+.allIn .draw-card{padding:8px;border-radius:9px}
+.allIn .draw-card-heading{align-items:center;gap:3px;margin:0 0 5px}
+.allIn .draw-card-heading p,.allIn .draw-board-meta,.allIn .draw-legend{display:none}
+.allIn .draw-workspace .draw-board{flex:1;min-height:62px}
+.allIn .draw-workspace .draw-canvas{flex:1;height:0;min-height:0}
+.allIn .draw-sidebar{min-height:0;scrollbar-width:thin;overflow:auto;gap:6px}
+.allIn .draw-tools,.allIn .draw-actions{gap:4px}
+.allIn .draw-layout button,.allIn .draw-control input,.allIn .draw-control select{min-height:27px;font-size:12px;padding:4px 7px}
+.allIn .draw-layout h2,.allIn .draw-layout h3{font-size:14px}
+.allIn .draw-stats{margin:4px 0 0}
+.allIn .draw-stats div{display:flex;align-items:center;gap:5px;padding:2px 5px}
+.allIn .draw-stats dd{font-size:12px;margin:0}
+.allIn .draw-workspace .draw-status{margin:3px 0 0;font-size:12px;min-height:0;overflow:auto}
+.allIn .shortDock .draw-stats{display:none}
+.allIn .shortDock .draw-card{padding:4px}
+.allIn .draw-sidebar .draw-control{margin-top:5px;gap:3px}
+.allIn .draw-sidebar .draw-field-grid{margin-top:5px;gap:5px}
+.allIn .draw-sidebar .draw-plane-info{margin-top:5px;padding:6px}
+.allIn .draw-sidebar .draw-output{order:-1}
+.allIn .draw-sidebar .draw-actions{margin-top:5px}
+.allIn .draw-sidebar .draw-actions button{padding-inline:4px}
+.allIn .draw-sidebar .draw-output h3{display:none}
+.allIn .draw-sidebar .draw-output label{margin-top:0}
+.allIn .draw-sidebar .draw-name-speed{margin-top:0}
+#tinyGyh{display:none}
+.allIn:is(.eastOff,.southOff) #tinyGyh{display:flex;padding:1px 4px}
+#tinyGyh img{width:25px;height:25px;object-fit:contain}
+.allIn #desk .axis button{font-weight:600}
+#ptEdit input[type=number]:not(:hover):not(:focus)::-webkit-inner-spin-button{display:none}
+#ptEdit input[type=number]:focus{position:relative;z-index:1}
+.allIn #desk .axis .unit{min-width:0}
+#log time{flex:none}
+.allIn .micro .viewport .cameraBar{top:4px;left:5px}
+.allIn .micro .viewport .cornerTools{top:4px}
+@media(max-width:1099px){
+ .allIn #fitLayout{padding-inline:5px}
+ .allIn #desk .ptNote{font-size:12px}
+}
+@media(max-width:990px){
+ .allIn #desk .ptLine{gap:2px}
+ .allIn #desk .axis strong{font-size:12px}
+ .allIn #desk .axis{gap:2px}
+ .allIn #desk .axis strong{letter-spacing:-.4px}
+}

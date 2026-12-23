@@ -1,0 +1,48 @@
+/* Keep the original status words and controls in normal document flow. */
+#servoPanel{flex:none;padding:9px 13px;margin-bottom:8px;color:var(--ink);background:var(--surface)}
+#servoPanel .title{display:flex;align-items:center;gap:6px 12px;margin:0}
+#servoPanel .title>div{display:flex;align-items:baseline;flex:1;min-width:220px;flex-wrap:wrap;gap:3px 14px}
+#servoHeading{font-size:15px;white-space:nowrap}
+#servoStage{padding-left:8px}
+#servoHint{margin:0;flex:1 1 280px;line-height:1.45;color:var(--medium)}
+#confirmEnable{min-width:103px;min-height:34px}
+#servoPanel .servo-axis{background:var(--panel);color:var(--ink);border-color:var(--border);gap:4px;padding:4px 8px}
+#servoPanel .servo-axis.waiting,#servoPanel td.mismatch{background:#ffedc6;color:#783700;border-color:#f3cd89}
+#servoPanel .servo-axis.waiting *{color:inherit}
+#servoFeedback{display:flex;align-items:center;gap:12px;margin:5px 0}
+#servoFeedback>.hint{margin:0;max-width:12em;line-height:1.35}
+#servoAxes{flex:1;margin:0;gap:5px}
+#servoAxes .servo-axis code:last-child{padding-left:6px;border-left:1px solid var(--border);font-weight:700}
+#servoAxes .servo-axis code:last-child::before{content:"M ";font:11px var(--mono);opacity:.82}
+#servoAxes .servo-axis.waiting code:last-child{border-left-color:#d79845}
+#servoComms{margin-top:5px;padding-top:3px}
+#servoComms summary{font-size:12px}
+#servoComms .servo-comms-scroll{max-height:27vh;overflow:auto}
+#servoPanel .servo-comms-table thead,#servoPanel .servo-comms-table th:first-child{color:var(--medium);background:var(--panel)}
+#servoPanel .servo-comms-table thead{position:sticky;top:0;z-index:1}
+.withDrive.allIn main.wrap{overflow:auto}
+.withDrive.allIn #desk{min-height:451px}
+.withDrive.allIn #servoPanel{padding:5px 10px;margin-bottom:5px}
+.withDrive .headbuttons button{padding-inline:9px}
+.withDrive.focusScene .pose-card .viewport{top:calc(var(--head-h,var(--bar)) + var(--drive-h,0px) + 12px)}
+.withDrive.allIn.focusScene .pose-card .viewport{left:14px}
+@media(max-width:1280px){
+  #servoFeedback{display:block}
+  #servoFeedback>.hint{max-width:none;margin-bottom:4px}
+  .withDrive .headbuttons button{padding-inline:6px}
+  .withDrive #projectTitle{max-width:68px}
+}
+@media(max-width:1120px){
+  .withDrive .head{gap:5px}
+  .withDrive .override span,.withDrive #searchCmd span{display:none}
+  .withDrive #override{width:50px}
+  .withDrive .headbuttons{gap:4px}
+}
+@media(max-width:1080px){
+  #servoAxes{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:1000px){
+  .withDrive .head{flex-wrap:wrap;height:auto}
+  .withDrive header{height:auto}
+}
+@media(max-width:470px){#servoAxes{grid-template-columns:repeat(2,minmax(0,1fr))}}

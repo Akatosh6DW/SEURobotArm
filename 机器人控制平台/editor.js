@@ -534,11 +534,16 @@ function createEditor(){
       if(onlyId)data.onlyId=onlyId;
       const result=await request("preview",data,35000);
       if(original!==project)return;
-      const {paths,trace}=result,ms=paths.reduce((total,p)=>total+p.ms,0);
+      const {paths,trace,waitMs,inputWaits,unboundedWaits}=result;
+      const ms=paths.reduce((total,p)=>total+p.ms,0);
+      const seconds=value=>(value/1000).toFixed(3)+" s";
+      const waits=inputWaits ? [part("p",`等待输入 ${inputWaits} 次，其中 ${unboundedWaits} 次无超时。预览假设条件已满足。`)] : [];
       dialog(onlyId?"本步轨迹预览":"轨迹预览",...(paths.length?plot(paths):[]),
-        part("h3",`${paths.length} 段运动 · 规划运动用时 ${(ms/1000).toFixed(3)} s`),
+        part("h3",`运动与固定等待合计 ${seconds(ms+waitMs)}`),
+        part("p",`${paths.length} 段运动 ${seconds(ms)} · 固定等待 ${seconds(waitMs)}`),
+        ...waits,
         part("p",trace.join("  →  "),"numbers"),
-        part("p","按当前关节角和输入值离线计算，未下发运动或 I/O。预览假设 WaitDI 条件可满足，时间不含等待与切换。实际运行按现场输入重新判断。预览不检查障碍物。","hint"));
+        part("p","按当前关节角和输入值离线计算，未下发运动或 I/O。合计不含等待输入、断点暂停和指令切换时间。实际运行按现场输入重新判断。预览不检查障碍物。","hint"));
     }catch(e){if(original===project&&steps===project.steps)locateError(e);notify(e.message,true);}
   }
   el("preview").onclick=()=>preview(project.steps);

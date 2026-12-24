@@ -1,6 +1,9 @@
 """Compile immutable execution snapshots and walk their branches lazily."""
 import math
 
+WORKPIECE_PORTS = (8, 9)
+INTERLOCKED_PORTS = WORKPIECE_PORTS + (4, 5)
+
 MOTIONS = {"MOVEJ", "PTP", "MOVEL", "MOVEC", "MOVES", "MOVEPATH",
            "MOVELREL", "MOVEJREL", "JOG", "JOINT"}
 
@@ -240,8 +243,8 @@ def preview_rows(steps, sample):
             mask = 1 << port
             if row["type"] == "DO":
                 key = "outputs"
-                if row["on"] and port in (0, 1, 4, 5):
-                    sample[key] &= ~(1 << (port ^ 1))
+                if row["on"] and port in INTERLOCKED_PORTS:
+                    sample[key] = (sample.get(key) or 0) & ~(1 << (port ^ 1))
             else:
                 key = "inputs"
                 limit = f"超时 {row['timeout']} ms" if row["timeout"] else "无超时"

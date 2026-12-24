@@ -145,7 +145,7 @@ function createEditor(){
   function make(type){
     const r={id:uid(),type},p=project.points,route=project.routes[0];
     if(["DO","IF","WAITDI"].includes(type)){
-      Object.assign(r,{port:0,on:true});
+      Object.assign(r,{port:type==="DO"?workpiecePorts[0]:0,on:true});
       if(type==="IF")Object.assign(r,{source:"DI",then:[],else:[]});
       if(type==="WAITDI")r.timeout=0;
     }else if(type==="WAIT")r.ms=500;

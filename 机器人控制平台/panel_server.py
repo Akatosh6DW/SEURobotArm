@@ -16,7 +16,7 @@ import time
 import webbrowser
 
 from ethercat_link import prepare_link
-from program import Program, MOTIONS, compile_program, check_io, point_text, number, needs_servo, preview_rows
+from program import Program, MOTIONS, WORKPIECE_PORTS, compile_program, check_io, point_text, number, needs_servo, preview_rows
 
 ROOT = Path(__file__).resolve().parent
 LEASE_SECONDS = 4.0
@@ -26,6 +26,17 @@ ACK_SECONDS = 1.0
 
 BINARY = ROOT / ("panel_sim.exe" if os.name == "nt" else "panel_engine")
 PREVIEW_SLOT = threading.BoundedSemaphore(1)
+
+
+def check_tool_mask():
+    # Offline query only. An older engine still interlocks DO0/DO1.
+    try:
+        result = subprocess.run([str(BINARY), "--tool-mask"], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise SystemExit(f"无法检查 {BINARY.name}，请使用完整安装包或重新编译。{exc}") from exc
+    expected = sum(1 << port for port in WORKPIECE_PORTS)
+    if result.returncode or result.stdout.strip() != str(expected).encode():
+        raise SystemExit(f"{BINARY.name} 与 DO8/DO9 工件互锁不匹配，请使用同版内核或重新编译。")
 
 
 def preview(data, sample):
@@ -616,6 +627,7 @@ def main():
         parser.error("实机模式须在 Linux 工控机运行。")
     if not 0 < args.port <= 65535:
         parser.error("端口范围为 1 至 65535。")
+    check_tool_mask()
     try:
         server=ThreadingHTTPServer(("127.0.0.1",args.port),Handler)
     except OSError as exc:

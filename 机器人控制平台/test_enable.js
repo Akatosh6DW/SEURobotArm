@@ -130,6 +130,19 @@ async function panel(t, {owner = true, holdFirstConfirm = false} = {}) {
   };
 }
 
+test("工件快捷键按物理 DO8/DO9 控制，气路仍为 DO4/DO5", async t => {
+  const p = await panel(t);
+  Object.assign(p.state.sample, {io_ready:true, outputs:1 << 8});
+  assert.deepEqual(await p.page.locator("#quickPorts b").allTextContents(),
+    ["DO8 · 吸工件", "DO9 · 放工件", "DO4 · 吸气", "DO5 · 放气"]);
+  const buttons = p.page.locator("#quickPorts button");
+  await buttons.nth(0).click({timeout:3000});
+  await p.waitActions("out");
+  await buttons.nth(1).click({timeout:3000});
+  await p.waitActions("out", 2);
+  assert.deepEqual(p.bodies().map(({op,port,on})=>[op,port,on]), [["out",8,false],["out",9,true]]);
+});
+
 function assertConfirmation(command, id = readyId, epoch = commandEpoch) {
   assert.equal(typeof command.token, "string");
   assert.ok(command.token.length > 0);

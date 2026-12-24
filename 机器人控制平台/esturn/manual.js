@@ -3,7 +3,7 @@
 function createManual(){
   const settings={xyz:[1,20],abc:[1,5],axis:[1,5]};
   const hotkeys=["AD","SW","QE","JL","KI","UO"];
-  const ports=[0,1,4,5];
+  const ports=[...workpiecePorts,4,5];
   let joint=false,continuous=false,key="",held=null;
   const info=()=>joint?["axis"]:["xyz","abc"];
   const valid=x=>Number.isFinite(x)&&x>0;

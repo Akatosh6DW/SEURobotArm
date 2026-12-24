@@ -104,6 +104,30 @@ class ControllerTest(unittest.TestCase):
         finish = self.result("done")
         self.assertEqual(outputs(finish), (1 << 6) | (1 << 7))
 
+    def test_workpiece_changeover_keeps_unrelated_outputs(self):
+        # DO0 and DO1 are independent outputs. DO4/5 have a separate interlock.
+        for port in (0, 1, 4, 8):
+            self.action("out", port=port, on=True)
+        unchanged = (1 << 0) | (1 << 1) | (1 << 4)
+        self.wait_for("pick", lambda state: outputs(state) == unchanged | (1 << 8))
+        for port in (9, 8):
+            started = time.monotonic()
+            self.action("out", port=port, on=True)
+            target = unchanged | (1 << port)
+
+            def changed(state):
+                self.assertIn(outputs(state), (unchanged, unchanged | (1 << 8), unchanged | (1 << 9)))
+                return outputs(state) == target
+
+            self.wait_for("workpiece changeover", changed)
+            self.assertGreaterEqual(time.monotonic() - started, 0.050)
+
+        self.action("run", steps=[
+            set_output("release", 9),
+            row("released", "IF", source="DO", port=8, on=False, then=[set_output("vent", 5)]),
+        ])
+        self.assertEqual(outputs(self.result("done")), 3 | (1 << 5) | (1 << 9))
+
     def test_wait_delays_following_output(self):
         duration_ms = 350
         start = time.monotonic()

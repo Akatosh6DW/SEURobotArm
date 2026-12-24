@@ -56,14 +56,15 @@ def check():
             expected = {**manifest["common"], **changes}
             different = sorted(k for k, digest in actual.items() if expected.get(k) != digest)
             print("与", label, "不同的文件", ", ".join(different), file=sys.stderr)
-        raise SystemExit("未启动。请使用完整的 v1.0 或合入 #1 的平台副本，避免混用不同版本的文件。")
+        raise SystemExit("未启动。请使用完整的同版平台，避免混用不同版本的文件。")
     print(f"ESTURN UI · 已匹配 SEURobotArm {version} 接口与源文件。未检查总线或硬件。")
     binary = ROOT / ("panel_sim.exe" if os.name == "nt" else "panel_engine")
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise SystemExit("未找到可执行的原版内核 " + binary.name + "。请使用完整安装包或按上游说明编译。")
+    return version in manifest["legacy_tool_versions"]
 
 
-def handler(base):
+def handler(base, legacy_tool=False):
     class EsturnHandler(base):
         def do_GET(self):
             if self.path not in ASSETS:
@@ -74,18 +75,21 @@ def handler(base):
             data = (HERE / name).read_bytes()
             if self.path == "/":
                 data = data.replace(b"__PANEL_KEY__", self.server.key.encode())
+                if legacy_tool:
+                    # Older controllers interlock DO0/DO1. Keep their buttons on that pair.
+                    data = data.replace(b"<html ", b"<html data-legacy-tool ", 1)
             self.respond(200, data, mime)
     return EsturnHandler
 
 
 def main():
-    check()
+    legacy_tool = check()
     if sys.argv[1:] == ["--check"]:
         return
     sys.path.insert(0, str(ROOT))
     import panel_server
     # Keep the original argument checks, bind address, POST methods and teardown.
-    panel_server.Handler = handler(panel_server.Handler)
+    panel_server.Handler = handler(panel_server.Handler, legacy_tool)
     panel_server.main()
 
 

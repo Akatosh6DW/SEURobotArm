@@ -4,13 +4,9 @@
     "panel.css": "ba20365c7db45e0721491da4f175cddc9425d78899c39b360f58b4ffae863f01",
     "editor.css": "2033c130f4388ccb877bc615154193bbddcfb717885d5e9b02f9f213636573c4",
     "drawing.css": "0038e9b2b1c4c511346c59a28cd10aa5ce80b764f2587a0df61d8d8a7b22b6dd",
-    "panel.js": "38eac25e6dd2b0cde4e5dc7cf6ec500aab15ea189ee64836a20a5fd6e9736dad",
-    "index.html": "50a39003ccae0798f622540d63820d19d2d4d3e9f6164c45fdb9d85c31eb32f3",
-    "manual.js": "2d5a86f69776473c586834c694d19fc36b872f217769446e2756c1d24ff9ac8a",
     "projects.js": "88f01148d25153259b64cc0763a009cb3065982a260677c39ab185c866587b73",
     "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7",
     "robot_view.js": "ac81436db8cfe70692c1aeb22ee7a40a16bc1551cbfb08023005402ff97e83af",
-    "panel_engine.cpp": "816d04a62503523426c0b985d315b14a92bd29dc28fa4872b327ba46bae6b397",
     "motion.cpp": "4fa8d1b51c3fe89684f592ed357b052c7ad1a4779f99d0548bfc403141c972f7",
     "motion.h": "c4b866eb400754a3dbff444dc591d2df4ccffbb26fbb701db3854cb157772129",
     "drive_control.h": "42f33adc2424b6b9652bfa74a60a1853421dc1e6e867f16f6135659c120834ac",
@@ -25,12 +21,33 @@
     "v1.0 (92f3808)": {
       "panel_server.py": "6c8d4551e9c316b3b0bc95ed03bee1085eab27175449d6d16b4789fd8d06153d",
       "program.py": "5ecf9f049beb65dd36e6e301636ea7762917169e8d1e050a6b0240b2f3b3ed09",
-      "editor.js": "0aac634ae63164a9153df5e1cbf43323027f2404a9e20fe7627db90e8f79d87d"
+      "editor.js": "0aac634ae63164a9153df5e1cbf43323027f2404a9e20fe7627db90e8f79d87d",
+      "panel.js": "38eac25e6dd2b0cde4e5dc7cf6ec500aab15ea189ee64836a20a5fd6e9736dad",
+      "index.html": "50a39003ccae0798f622540d63820d19d2d4d3e9f6164c45fdb9d85c31eb32f3",
+      "manual.js": "2d5a86f69776473c586834c694d19fc36b872f217769446e2756c1d24ff9ac8a",
+      "panel_engine.cpp": "816d04a62503523426c0b985d315b14a92bd29dc28fa4872b327ba46bae6b397"
     },
     "v1.0 + 等待时间预览 (c59636c)": {
       "panel_server.py": "ad897e9a0bcb9b9cb615e0a1d367ca401691e857b6f848849029c9b203d7aa2e",
       "program.py": "74db57ff45abb8d0831c1102be8f48f5c74e53b016f622d50c2d8082d88d2492",
-      "editor.js": "c872bba483f745cdf001e01d96cca0b5644188e2eb68376161684b4b5c043848"
+      "editor.js": "c872bba483f745cdf001e01d96cca0b5644188e2eb68376161684b4b5c043848",
+      "panel.js": "38eac25e6dd2b0cde4e5dc7cf6ec500aab15ea189ee64836a20a5fd6e9736dad",
+      "index.html": "50a39003ccae0798f622540d63820d19d2d4d3e9f6164c45fdb9d85c31eb32f3",
+      "manual.js": "2d5a86f69776473c586834c694d19fc36b872f217769446e2756c1d24ff9ac8a",
+      "panel_engine.cpp": "816d04a62503523426c0b985d315b14a92bd29dc28fa4872b327ba46bae6b397"
+    },
+    "v1.0 + 等待时间预览 + DO8/DO9": {
+      "panel_server.py": "b3fa50c0833c072794bf9b26fc7c1cd8a36ea4b9d69e7b93f8bbac5ffe087625",
+      "program.py": "823435f579cdbb0095b507701d9a0bb79b9b8e3b6a1764f63da0e9221ae7f75e",
+      "editor.js": "edd8e4ff0c20fe4c16c13d701d60d93139a93655eb1c3f32036721a96b498058",
+      "panel.js": "cdabcf052823484d6f55f3d50b11df7c59c829544d426b1513dd57ed0d8d6e0b",
+      "index.html": "7f8050a2493a24f6cf1ffeb6f521ab6413eb809c2b44e38e57e47e71fa1dcbef",
+      "manual.js": "6ec91968202947a1a14761e396466d95b611b2f7296a96e64ec71f87022a6001",
+      "panel_engine.cpp": "bdb5866a1bf5caabde70fd6f5177f30daad6fa305479ca59b57bb43944751ca0"
     }
-  }
+  },
+  "legacy_tool_versions": [
+    "v1.0 (92f3808)",
+    "v1.0 + 等待时间预览 (c59636c)"
+  ]
 }

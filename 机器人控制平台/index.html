@@ -110,7 +110,7 @@
   <div id="drawing" class="page" hidden></div>
   <div id="io" class="page" hidden>
     <section class="card"><div class="title"><h2>数字输出 <span>DO</span></h2><button id="clear" class="danger">全部关闭</button></div><div class="ports" id="outputs"></div>
-    <p class="hint">显示最近发送的指令。DO0 / DO1 和 DO4 / DO5 分别互锁，换向间隔至少 50 ms。全部关闭同时取消正在执行的程序。</p></section>
+    <p class="hint">显示最近发送的指令。<span id="workpiecePair">DO8 / DO9</span> 和 DO4 / DO5 分别互锁，换向间隔至少 50 ms。全部关闭同时取消正在执行的程序。</p></section>
     <section class="card"><div class="title"><h2>数字输入 <span>DI</span></h2><span id="diHint" class="hint"></span></div><div class="ports" id="inputs"></div></section>
   </div>
   <div id="history" class="page" hidden><section class="card"><div class="title"><h2>运行记录</h2><span class="hint">最近 40 条</span></div><div id="log"></div></section></div>

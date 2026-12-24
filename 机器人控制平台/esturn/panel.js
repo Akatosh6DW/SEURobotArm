@@ -2,7 +2,9 @@
 const el = id => document.getElementById(id);
 const uid = () => crypto.randomUUID();
 const names = ["X","Y","Z","A","B","C"], joints = names.map((_,i)=>"J"+(i+1));
-const bits = {0:"装载",1:"卸载",4:"吸气",5:"放气"};
+const workpiecePorts = document.documentElement.hasAttribute("data-legacy-tool") ? [0,1] : [8,9];
+const bits = {[workpiecePorts[0]]:"吸工件",[workpiecePorts[1]]:"放工件",4:"吸气",5:"放气"};
+el("workpiecePair").textContent=workpiecePorts.map(port=>"DO"+port).join(" / ");
 const headers = {"X-Panel-Key": document.querySelector('meta[name="panel-key"]').content,
   "X-Panel-Client": uid(), "Content-Type":"application/json"};
 const phases = {disabled:"未使能",enabling:"使能中",idle:"空闲",planning:"规划中",moving:"运动中",fault:"故障"};
@@ -319,6 +321,8 @@ async function act(op,params={}){
   if(!urgent&&pendingAction())return;
   sending++;
   try {
+    // Reflect the pending request immediately, until the next state refresh.
+    if(op==="out")for(const button of document.querySelectorAll("#quickPorts button,#outputs button"))button.disabled=true;
     await request("action",{op,command_epoch:state.command_epoch,...params},8000);
   } catch(e) {
     if(op==="run"&&params.steps===project.steps)editor.locateError(e);

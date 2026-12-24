@@ -63,6 +63,18 @@ class CompilerTest(unittest.TestCase):
         self.assertEqual(a["speed"], 3)
         self.assertEqual(len(cursor.frames), 8)
 
+    def test_preview_workpiece_changeover_and_independent_outputs(self):
+        data = dict(steps=[
+            out("zero", 0), out("one", 1), out("pick", 8), out("release", 9),
+            row("released", "IF", source="DO", port=8, on=False, then=[out("repick", 8)]),
+            row("picked", "IF", source="DO", port=9, on=False, then=[out("ok", 6)]),
+            row("independent", "IF", source="DO", port=0, on=True, then=[out("kept", 7)]),
+        ])
+        sample = dict(inputs=0, outputs=0, io_ready=True)
+        ids = [r["id"] for r, _ in preview_rows(compile_program(data), sample)]
+        self.assertEqual(ids[-6:], ["released", "repick", "picked", "ok", "independent", "kept"])
+        self.assertEqual(sample["outputs"], 0)
+
     def test_preview_io_assumptions_do_not_change_feedback(self):
         sample = dict(inputs=0, outputs=16, io_ready=True)
         data = dict(steps=[out("vent", 5), row("in", "WAITDI", port=2, on=True),

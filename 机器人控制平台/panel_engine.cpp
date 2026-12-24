@@ -680,7 +680,7 @@ private:
     std::shared_ptr<Hold> hold_;
 };
 
-constexpr std::uint16_t tool_pair = (1u << 0) | (1u << 1);
+constexpr std::uint16_t tool_pair = (1u << 8) | (1u << 9);
 constexpr std::uint16_t vacuum_pair = (1u << 4) | (1u << 5);
 
 class Outputs {
@@ -989,6 +989,10 @@ int preview() {
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 2 && std::string(argv[1]) == "--tool-mask") {
+            std::cout << tool_pair << '\n';
+            return 0;
+        }
         if (argc == 2 && std::string(argv[1]) == "--preview") return preview();
         install_signals();
         const Protocol protocol;

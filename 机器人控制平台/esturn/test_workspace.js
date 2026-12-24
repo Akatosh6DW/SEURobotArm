@@ -108,6 +108,17 @@ async function panel(t, {layout, owner = true, stage = "off", running = false}) 
   return {page, state, actions, waitText, waitAction, press};
 }
 
+test("工件快捷键与数字 I/O 提示使用同一对物理端口", async t => {
+  const p = await panel(t, {layout:"标准"});
+  Object.assign(p.state.sample, {io_ready:true, outputs:0});
+  assert.equal(await p.page.locator("#workpiecePair").textContent(), "DO8 / DO9");
+  assert.deepEqual(await p.page.locator("#quickPorts b").allTextContents(),
+    ["DO8 · 吸工件", "DO9 · 放工件", "DO4 · 吸气", "DO5 · 放气"]);
+  for (const button of await p.page.locator("#quickPorts button").all())
+    await Promise.all([p.waitAction("out"), button.click({timeout})]);
+  assert.deepEqual(p.actions.map(action=>action.port), [8,9,4,5]);
+});
+
 for (const layout of ["标准", "全景"]) {
   test(layout + " · Space 在停止按钮只发送停止指令", async t => {
     const p = await panel(t, {layout, stage: "enabled", running: true});
@@ -150,6 +161,7 @@ for (const layout of ["标准", "全景"]) {
 test("全景 · 键盘点动仅在点动卡片内生效", async t => {
   const p = await panel(t, {layout: "全景", stage: "enabled"});
   await p.page.locator("#keyboard").check();
+  await p.page.locator("#run:enabled").waitFor({timeout});
   await p.press("#run", "d");
   await delay(200);
   assert.deepEqual(p.actions, []);

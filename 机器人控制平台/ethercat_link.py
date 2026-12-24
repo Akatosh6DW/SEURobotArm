@@ -35,7 +35,7 @@ def run(*args, privileged=False):
     if result.returncode:
         detail = result.stderr.strip()[:200]
         if "sudo" in detail.lower() or "permission denied" in detail.lower():
-            raise RuntimeError("需要工控机授权。请在启动面板的终端执行 sudo -v 后重新启动服务。")
+            raise RuntimeError("需要工控机授权。请在启动面板的终端执行 sudo -v 后重新连接。")
         raise RuntimeError(f"{Path(args[0]).name} 失败。{detail or '请检查主站安装和权限。'}")
     return result.stdout
 
@@ -50,12 +50,31 @@ def settings(path):
     return result
 
 
-def check_start_target():
+def service_status():
+    try:
+        output = run(SYSTEMCTL, "--no-pager", "show", SERVICE, "--all", "-p", "Job",
+                     "-p", "ActiveState", "-p", "SubState", "-p", "ExecStart", "-p", "LoadState")
+    except (OSError, RuntimeError) as exc:
+        raise RuntimeError(f"无法确认主站服务是否有排队任务，请勿手动重复启动。{exc}") from exc
+    fields = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
+    state = fields.get("ActiveState")
+    if fields.get("LoadState") != "loaded" or "Job" not in fields or not fields.get("SubState"):
+        raise RuntimeError("无法确认 ethercat.service 加载状态或排队任务，请勿手动重复启动。")
+    if state == "deactivating" or fields["SubState"].startswith("stop"):
+        raise RuntimeError("主站服务正在停止，已暂停连接。请检查 systemctl status ethercat。")
+    if state not in ("inactive", "failed", "activating", "active", "reloading"):
+        raise RuntimeError(f"主站服务状态无法识别（{state}），已暂停连接。")
+    return fields
+
+
+def pending(service):
+    return bool(service["Job"]) or service["ActiveState"] in ("activating", "reloading")
+
+
+def check_start_target(service):
     """Allow cold start only on the lab layout with selective PCI rebinding."""
-    service = run(SYSTEMCTL, "show", SERVICE, "-p", "ActiveState", "-p", "ExecStart")
-    if not re.search(r"^ActiveState=(inactive|failed)$", service, re.M):
-        raise RuntimeError("主站服务正在运行或切换，但设备节点缺失。请检查系统日志，不会重启主站。")
-    if "path=/etc/init.d/ethercat " not in service or not CONFIG.is_file() or not INIT.is_file():
+    if ("path=/etc/init.d/ethercat " not in service.get("ExecStart", "")
+            or not CONFIG.is_file() or not INIT.is_file()):
         raise RuntimeError("未识别到实验室 EtherCAT 启动配置，请先由管理员核对专用网口。")
     script = INIT.read_text(encoding="utf-8")
     if "for dev in $REBIND_NICS" not in script or "ETHERCAT_CONFIG=/etc/sysconfig/ethercat" not in script:
@@ -74,6 +93,30 @@ def check_start_target():
             or any(a.get("family") == "inet" or a.get("scope") != "link"
                    for a in devices[0].get("addr_info", []))):
         raise RuntimeError("enp3s0 正在用于普通网络或存在 IP 地址，请先核对布线和 SSH 链路。")
+
+
+def request_start(checked, cancel):
+    """Return True if systemd must reach active. A manual start needs no such transition."""
+    import fcntl  # Linux only. Simulation also imports this module on Windows.
+
+    with CONFIG.open("rb") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("另一面板正在准备主站，请稍后重新连接，勿手动重复启动。") from exc
+        service = service_status()
+        if pending(service) or service["ActiveState"] == "active":
+            return True
+        if (service.get("ExecStart") != checked["ExecStart"]
+                or service["ActiveState"] != checked["ActiveState"]):
+            raise RuntimeError("主站服务在检查期间发生变化，已跳过自动启动。请检查 systemctl status ethercat。")
+        if cancel.is_set() or MASTER.exists() or DEVICE.exists():
+            return False
+        try:
+            run(SYSTEMCTL, "--no-block", "start", SERVICE, privileged=True)
+        except (RuntimeError, OSError) as exc:
+            raise RuntimeError(f"主站启动请求未获确认，请勿手动重复启动。{exc}") from exc
+        return True
 
 
 def master_state(text):
@@ -98,23 +141,56 @@ def prepare_link(notify, cancel, *, check_only=False):
         raise RuntimeError("EtherCAT 通信检查仅支持 Linux 工控机。")
     if cancel.is_set():
         return
-    if DEVICE.is_char_device():
-        notify("已找到 /dev/EtherCAT0，沿用当前主站，正在读取链路状态。")
-    elif MASTER.exists():
-        notify("主站模块已加载，等待 /dev/EtherCAT0。不会重复启动。")
-    else:
-        check_start_target()
-        if check_only:
-            raise RuntimeError("主站未启动。enp3s0 配置匹配，实机页面确认连接时可自动启动。")
-        notify("已核对 enp3s0 的 PCI 和 MAC，正在启动 EtherCAT 主站。")
-        if cancel.is_set():
-            return
-        if not MASTER.exists() and not DEVICE.exists():
-            run(SYSTEMCTL, "--no-block", "start", SERVICE, privileged=True)
-
-    deadline = time.monotonic() + (0 if check_only else SCAN_SECONDS)
-    last = None
+    require_active = False
+    deadline = waiting_since = last = None
+    service = service_status()
     while not cancel.is_set():
+        # A queued job can still rebind the NIC even if a manual start created the device.
+        if pending(service):
+            require_active = True
+            deadline = None
+            now = time.monotonic()
+            if waiting_since is None:
+                waiting_since = next_notice = now
+            if now >= next_notice:
+                message = (f"主站服务任务排队或启动中，已等待 {int(now - waiting_since)} 秒。"
+                           "请勿手动重复启动，取消连接不会取消系统任务。")
+                if check_only:
+                    raise RuntimeError(message)
+                notify(message)
+                next_notice = now + 5
+            if cancel.wait(0.5):
+                return
+            service = service_status()
+            continue
+
+        state = service["ActiveState"]
+        if require_active and state != "active":
+            reason = "启动失败" if state == "failed" else "已停止或启动任务被取消"
+            raise RuntimeError(f"主站服务{reason}，请检查 systemctl status ethercat。")
+        require_active = state == "active"
+        if deadline is None:
+            if DEVICE.exists():
+                if not DEVICE.is_char_device():
+                    raise RuntimeError("/dev/EtherCAT0 不是字符设备，请检查主站驱动。")
+                notify("已找到 /dev/EtherCAT0，沿用当前主站，正在读取链路状态。")
+            elif MASTER.exists() or require_active:
+                notify("等待 /dev/EtherCAT0。不会重复启动主站。")
+            else:
+                check_start_target(service)
+                if check_only:
+                    raise RuntimeError("主站未启动。enp3s0 配置匹配，实机页面确认连接时可自动启动。")
+                notify("已核对 enp3s0 的 PCI 和 MAC，正在请求启动 EtherCAT 主站，请勿手动重复启动。")
+                if cancel.is_set():
+                    return
+                require_active = request_start(service, cancel)
+                if cancel.is_set():
+                    return
+                service = service_status()
+                continue
+            deadline = time.monotonic() + SCAN_SECONDS
+            waiting_since = last = None
+
         status = "未找到 /dev/EtherCAT0，请检查 systemctl status ethercat 及主站驱动。"
         if DEVICE.is_char_device():
             ready, status = master_state(run(ETHERCAT, "master", "-m", "0", privileged=True))
@@ -124,6 +200,13 @@ def prepare_link(notify, cancel, *, check_only=False):
                 positions = [m[1] for row in listing.splitlines()
                              if (m := re.match(r"\s*(\d+)\s+\d+:\d+\s+\S+\s+[+-]\s+\S+", row))]
                 if positions == [str(i) for i in range(EXPECTED)]:
+                    # If a job appeared during discovery, discard this scan and wait again.
+                    final = service_status()
+                    if pending(final):
+                        service = final
+                        continue
+                    if final["ActiveState"] != state:
+                        raise RuntimeError("从站扫描期间主站服务状态已变化，请检查 systemctl status ethercat。")
                     notify("EtherCAT 主站空闲，Link UP，位置 0–7 共 8 个从站已识别。")
                     return
                 status = f"已识别 {len(positions)}/{EXPECTED} 个从站，等待主站完成扫描。"
@@ -132,7 +215,9 @@ def prepare_link(notify, cancel, *, check_only=False):
         if last != status:
             notify("等待通信。" + status)
             last = status
-        cancel.wait(0.4)
+        if cancel.wait(0.4):
+            return
+        service = service_status()
 
 
 if __name__ == "__main__":

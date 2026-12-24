@@ -1,6 +1,5 @@
 {
   "common": {
-    "ethercat_link.py": "47839aa0fb51176ba2cbd06a478ca39719f41b8d08a02397b9a46d701cd04e44",
     "panel.css": "ba20365c7db45e0721491da4f175cddc9425d78899c39b360f58b4ffae863f01",
     "editor.css": "2033c130f4388ccb877bc615154193bbddcfb717885d5e9b02f9f213636573c4",
     "drawing.css": "0038e9b2b1c4c511346c59a28cd10aa5ce80b764f2587a0df61d8d8a7b22b6dd",
@@ -25,7 +24,8 @@
       "panel.js": "38eac25e6dd2b0cde4e5dc7cf6ec500aab15ea189ee64836a20a5fd6e9736dad",
       "index.html": "50a39003ccae0798f622540d63820d19d2d4d3e9f6164c45fdb9d85c31eb32f3",
       "manual.js": "2d5a86f69776473c586834c694d19fc36b872f217769446e2756c1d24ff9ac8a",
-      "panel_engine.cpp": "816d04a62503523426c0b985d315b14a92bd29dc28fa4872b327ba46bae6b397"
+      "panel_engine.cpp": "816d04a62503523426c0b985d315b14a92bd29dc28fa4872b327ba46bae6b397",
+      "ethercat_link.py": "47839aa0fb51176ba2cbd06a478ca39719f41b8d08a02397b9a46d701cd04e44"
     },
     "v1.0 + 等待时间预览 (c59636c)": {
       "panel_server.py": "ad897e9a0bcb9b9cb615e0a1d367ca401691e857b6f848849029c9b203d7aa2e",
@@ -34,7 +34,8 @@
       "panel.js": "38eac25e6dd2b0cde4e5dc7cf6ec500aab15ea189ee64836a20a5fd6e9736dad",
       "index.html": "50a39003ccae0798f622540d63820d19d2d4d3e9f6164c45fdb9d85c31eb32f3",
       "manual.js": "2d5a86f69776473c586834c694d19fc36b872f217769446e2756c1d24ff9ac8a",
-      "panel_engine.cpp": "816d04a62503523426c0b985d315b14a92bd29dc28fa4872b327ba46bae6b397"
+      "panel_engine.cpp": "816d04a62503523426c0b985d315b14a92bd29dc28fa4872b327ba46bae6b397",
+      "ethercat_link.py": "47839aa0fb51176ba2cbd06a478ca39719f41b8d08a02397b9a46d701cd04e44"
     },
     "v1.0 + 等待时间预览 + DO8/DO9": {
       "panel_server.py": "b3fa50c0833c072794bf9b26fc7c1cd8a36ea4b9d69e7b93f8bbac5ffe087625",
@@ -43,7 +44,18 @@
       "panel.js": "cdabcf052823484d6f55f3d50b11df7c59c829544d426b1513dd57ed0d8d6e0b",
       "index.html": "7f8050a2493a24f6cf1ffeb6f521ab6413eb809c2b44e38e57e47e71fa1dcbef",
       "manual.js": "6ec91968202947a1a14761e396466d95b611b2f7296a96e64ec71f87022a6001",
-      "panel_engine.cpp": "bdb5866a1bf5caabde70fd6f5177f30daad6fa305479ca59b57bb43944751ca0"
+      "panel_engine.cpp": "bdb5866a1bf5caabde70fd6f5177f30daad6fa305479ca59b57bb43944751ca0",
+      "ethercat_link.py": "47839aa0fb51176ba2cbd06a478ca39719f41b8d08a02397b9a46d701cd04e44"
+    },
+    "DO8/DO9 + 主站启动排队与反馈恢复": {
+      "panel_server.py": "b3fa50c0833c072794bf9b26fc7c1cd8a36ea4b9d69e7b93f8bbac5ffe087625",
+      "program.py": "823435f579cdbb0095b507701d9a0bb79b9b8e3b6a1764f63da0e9221ae7f75e",
+      "editor.js": "edd8e4ff0c20fe4c16c13d701d60d93139a93655eb1c3f32036721a96b498058",
+      "panel.js": "cdabcf052823484d6f55f3d50b11df7c59c829544d426b1513dd57ed0d8d6e0b",
+      "index.html": "7f8050a2493a24f6cf1ffeb6f521ab6413eb809c2b44e38e57e47e71fa1dcbef",
+      "manual.js": "6ec91968202947a1a14761e396466d95b611b2f7296a96e64ec71f87022a6001",
+      "panel_engine.cpp": "6f63b0d82ee6270b7771cb64c25084afae92e0f1e6f2867070afb33111ac9f1f",
+      "ethercat_link.py": "11da4373a34d38ddd2c2e7f6ca07c021271f9518d8217131ec033a4693ba8d85"
     }
   },
   "legacy_tool_versions": [

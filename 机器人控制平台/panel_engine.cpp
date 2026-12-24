@@ -36,7 +36,8 @@
 namespace {
 using Clock = std::chrono::steady_clock;
 using Milliseconds = std::chrono::milliseconds;
-constexpr auto feedback_timeout = Milliseconds(200);
+// Command and sample validity only. A late snapshot is not a bus shutdown request.
+constexpr auto sample_max_age = Milliseconds(200);
 constexpr auto changeover_time = Milliseconds(50);
 constexpr auto hold_timeout = Milliseconds(450);
 
@@ -279,12 +280,13 @@ struct Snapshot {
     Phase phase = Phase::disabled;
     std::uint16_t sent_outputs = 0;
     std::uint64_t ticket = 0, completed = 0, step = 0, duration = 0;
+    std::uint64_t interrupted_motion = 0;
     const char* error = nullptr;
 };
 
 bool fresh(const Snapshot& snapshot, Clock::time_point now)
 {
-    return snapshot.received != Clock::time_point{} && now - snapshot.received < feedback_timeout;
+    return snapshot.received != Clock::time_point{} && now - snapshot.received < sample_max_age;
 }
 
 const char* sdo_state(SdoState state)
@@ -524,8 +526,18 @@ public:
         command.repeat = !lock.owns_lock();
         if (command.repeat) return;
         const bool was_enabled = state_.sample.enabled;
+        const auto received = Clock::now();
+        // A real gap between samples must not restart a buffered motion on recovery.
+        // Keep the last target. The protocol thread reports the interrupted ticket.
+        if ((state_.phase == Phase::moving || state_.phase == Phase::planning)
+                && !fresh(state_, received)) {
+            state_.interrupted_motion = state_.ticket;
+            if (hold_) hold_->closed = true;
+            state_.phase = Phase::idle;
+            state_.ticket = state_.step = state_.duration = 0;
+        }
         state_.sample = sample;
-        state_.received = Clock::now();
+        state_.received = received;
         // A waiting preparation never grants power. A separate live press
         // must match this exact, uninterrupted ready period.
         if (power_ticket_) {
@@ -702,7 +714,13 @@ public:
 
     std::uint16_t service(const Snapshot& state, Clock::time_point now)
     {
-        if (!fresh(state, now) || !state.sample.io_ready) clear();
+        if (!state.sample.io_ready) clear();
+        else if (!fresh(state, now)) {
+            // Keep only outputs already sent and observed. OFF and clear still apply,
+            // but a pending changeover must not energize on an old sample.
+            cancel_pending(state.sample.outputs & state.sent_outputs);
+            return desired_;
+        }
         std::uint16_t combined = desired_ & ~(tool_pair | vacuum_pair);
         combined |= tool_.service(tool_pair, desired_, state, now);
         combined |= vacuum_.service(vacuum_pair, desired_, state, now);
@@ -906,6 +924,7 @@ int run(bool hardware, const Protocol& protocol)
     std::exception_ptr protocol_error;
     try {
         Clock::time_point last_published{}, next_report{};
+        std::uint64_t reported_interruption = 0;
         std::vector<Command> commands;
         while (!interrupted && !ended.load()) {
             drain_drive_trace(trace, protocol);
@@ -918,8 +937,12 @@ int run(bool hardware, const Protocol& protocol)
                 if (fresh(state, now)) publish(protocol, state);
                 throw std::runtime_error(state.error);
             }
-            if (state.received != Clock::time_point{} && !fresh(state, now))
-                throw std::runtime_error("伺服反馈已超过 200 毫秒未更新，已请求清零并退使能。");
+            if (state.interrupted_motion != reported_interruption) {
+                reported_interruption = state.interrupted_motion;
+                if (!state.ticket) planner.cancel();
+                protocol.send("{\"type\":\"failed\",\"id\":" + std::to_string(reported_interruption)
+                              + ",\"message\":\"运动中反馈中断，本次运动已取消，请核对位置后重新操作。\"}");
+            }
 
             controller.outputs(outputs.service(state, now));
             if (auto plan = planner.result()) {

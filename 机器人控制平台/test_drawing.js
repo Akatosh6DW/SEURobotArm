@@ -99,3 +99,30 @@ test("waypoint cap applies to the generated route including pen lifts", () => {
   path.push([1, 0]);
   assert.throws(() => buildRoute([path], plane, settings), /20,000/);
 });
+
+for (const moduleName of ["./drawing", "./esturn/drawing"]) {
+  const {smoothStroke, exampleStrokes} = require(moduleName);
+  test(moduleName + " blends in mm without cutting sharp corners or moving endpoints", () => {
+    const bend = [[0,0], [.5,0], [1,.5]];
+    assert.deepEqual(smoothStroke(bend,100,50,0), bend);
+    const blend = smoothStroke(bend,100,50,3);
+    assert.equal(blend.length,7);
+    assertVector(blend[0],bend[0]);
+    assertVector(blend.at(-1),bend.at(-1));
+    assertVector(blend[1],[.47,0]);
+    assert.ok(blend[3][1]>0);
+    const corner = [[0,0],[1,0],[1,0],[1,1],[0,1]];
+    assert.deepEqual(smoothStroke(corner,100,50,3),corner);
+    assert.deepEqual(smoothStroke([[.5,.5]],100,50,3),[[.5,.5]]);
+    assertVector(smoothStroke(bend,4,2,3)[1],[.375,0]);
+  });
+  test(moduleName + " handwriting lifts after every stroke and the curve closes", () => {
+    const strokes = exampleStrokes("words").map(s=>smoothStroke(s,160,100,3));
+    assert.equal(strokes.length,8);
+    const {poses} = buildRoute(strokes,xyPlane(center),{width:160,height:100,lift:15});
+    assert.equal(poses.filter((p,i)=>i && p[2]===315 && poses[i-1][2]===300).length,8);
+    assert.equal(poses.at(-1)[2],315);
+    const [curve] = exampleStrokes("curve");
+    assertVector(curve[0],curve.at(-1));
+  });
+}

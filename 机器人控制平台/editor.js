@@ -527,10 +527,10 @@ function createEditor(){
     }
     view.onchange=draw;draw();return [row(view,part("span","绿色为起点，红色为终点","hint")),canvas];
   }
-  async function preview(steps,onlyId){
+  async function preview(steps,onlyId,draft){
     const original=project;
     try{
-      const data=payload(steps);
+      const data=draft ? {steps,routes:[draft],override:multiplier()} : payload(steps);
       if(onlyId)data.onlyId=onlyId;
       const result=await request("preview",data,35000);
       if(original!==project)return;

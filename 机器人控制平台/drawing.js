@@ -80,6 +80,45 @@
     return stroke.filter((_, i) => keep[i]);
   }
 
+  // Round shallow bends in physical units. Trim at most a quarter of
+  // either edge, so adjacent blends never overlap or cross a pen lift.
+  function smoothStroke(points, width, height, trim) {
+    if (!trim || points.length < 3) return points;
+    const result = [points[0]];
+    for (let i = 1; i < points.length - 1; ++i) {
+      const a = points[i-1], b = points[i], c = points[i+1];
+      const ux = (b[0]-a[0])*width, uy = (b[1]-a[1])*height;
+      const vx = (c[0]-b[0])*width, vy = (c[1]-b[1])*height;
+      const u = Math.hypot(ux,uy), v = Math.hypot(vx,vy);
+      const cosine = (ux*vx+uy*vy)/(u*v);
+      if (!(cosine > 0.5 && cosine < 0.99999)) {
+        result.push(b);
+        continue;
+      }
+      const d = Math.min(trim, u/4, v/4);
+      for (let j = 0; j <= 4; ++j) {
+        const t = j/4;
+        result.push(b.map((x,k) => x + (a[k]-x)*(1-t)**2*d/u + (c[k]-x)*t*t*d/v));
+      }
+    }
+    result.push(points[points.length-1]);
+    return result;
+  }
+
+  function exampleStrokes(kind) {
+    if (kind === "curve") return [Array.from({length: 161}, (_,i) => {
+      const t = i*Math.PI/80;
+      return [0.5+0.38*Math.sin(t), 0.5+0.31*Math.sin(2*t)];
+    })];
+    // Single-line handwriting in normalized paper coordinates.
+    return [
+      [[.09,.28],[.44,.28]], [[.27,.12],[.13,.53],[.44,.53]],
+      [[.29,.35],[.29,.84],[.25,.79]], [[.20,.63],[.11,.79]], [[.36,.62],[.44,.79]],
+      [[.56,.38],[.91,.38]], [[.74,.13],[.73,.39],[.70,.55],[.64,.71],[.55,.84]],
+      [[.73,.39],[.78,.58],[.84,.72],[.93,.84]]
+    ];
+  }
+
   function mapPoint(point, plane, width, height) {
     const x = (point[0] - 0.5) * width;
     const y = (0.5 - point[1]) * height;
@@ -127,6 +166,8 @@
             <p>按下拖动绘制，可重复落笔。</p>
           </div>
           <div class="draw-tools" role="group" aria-label="笔画编辑">
+            <button class="draw-curve" type="button">曲线示例</button>
+            <button class="draw-words" type="button">东大示例</button>
             <button class="draw-undo" type="button" title="Ctrl/⌘ + Z">撤销</button>
             <button class="draw-redo" type="button" title="Ctrl + Y 或 Ctrl/⌘ + Shift + Z">重做</button>
             <button class="draw-clear" type="button">清空</button>
@@ -191,6 +232,13 @@
               <input class="draw-field-tolerance" type="number" min="0" step="any" value="${defaults.tolerance}" required aria-describedby="draw-tolerance-note">
             </label>
           </div>
+          <label class="draw-control">弯道平滑
+            <select class="draw-field-trim">
+              <option value="0">关闭 · 保留折线</option>
+              <option value="1">轻度 · 最多截取 1 mm</option>
+              <option value="3">柔和 · 最多截取 3 mm</option>
+            </select>
+          </label>
           <p class="draw-note" id="draw-tolerance-note">容差越大，保留的路点越少。设为 0 保留采样点。</p>
         </section>
         <section class="draw-card draw-output" aria-label="保存路线">
@@ -204,6 +252,7 @@
             </label>
           </div>
           <div class="draw-actions">
+            <button class="draw-preview" type="button">试算轨迹</button>
             <button class="draw-save" type="button">保存路线</button>
             <button class="primary draw-append" type="button">保存并插入程序</button>
           </div>
@@ -217,7 +266,7 @@
     const find = name => root.querySelector(".draw-" + name);
     const canvas = find("canvas");
     const context = canvas.getContext("2d");
-    const fields = Object.fromEntries(["mode", "center", "right", "up", "width", "height", "lift", "tolerance", "name", "speed"]
+    const fields = Object.fromEntries(["mode", "center", "right", "up", "width", "height", "lift", "tolerance", "trim", "name", "speed"]
       .map(name => [name, find("field-" + name)]));
     const undo = find("undo");
     const redo = find("redo");
@@ -289,7 +338,9 @@
         message = error.message;
       }
 
-      sketch = strokes.map(stroke => simplifyStroke(stroke, size.width, size.height, tolerance));
+      sketch = strokes.map(stroke => smoothStroke(
+        simplifyStroke(stroke, size.width, size.height, tolerance),
+        size.width, size.height, Number(fields.trim.value)));
       route = null;
       if (plane) {
         try {
@@ -299,6 +350,7 @@
         }
       }
       const ready = Boolean(route?.poses.length);
+      find("preview").disabled = !ready;
       save.disabled = !ready;
       append.disabled = !ready;
       find("dimension").textContent = size.width + " × " + size.height + " mm";
@@ -503,6 +555,11 @@
     if (typeof ResizeObserver === "function") new ResizeObserver(schedulePaint).observe(canvas);
     else window.addEventListener("resize", schedulePaint);
 
+    for (const kind of ["curve", "words"]) {
+      find(kind).addEventListener("click", () => {
+        if (!active) commit(exampleStrokes(kind));
+      });
+    }
     undo.addEventListener("click", goBack);
     redo.addEventListener("click", goForward);
     clear.addEventListener("click", () => { if (!active && strokes.length) commit([]); });
@@ -514,9 +571,20 @@
       if (fields.mode.value === "current") readCurrent();
       update();
     });
-    for (const name of ["center", "right", "up", "width", "height", "lift", "tolerance"]) {
+    for (const name of ["center", "right", "up", "width", "height", "lift", "tolerance", "trim"]) {
       fields[name].addEventListener("input", update);
     }
+
+    find("preview").addEventListener("click", async () => {
+      if (!route?.poses.length || active) return;
+      try {
+        const speed = getNumber(fields.speed, "路线速度");
+        if (speed <= 0) throw new Error("路线速度须大于 0。");
+        await api.preview(route.poses, speed);
+      } catch (error) {
+        api.notify(error.message, true);
+      }
+    });
 
     function store(addToProgram) {
       if (!route?.poses.length) return;
@@ -542,7 +610,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = {xyPlane, threePointPlane, simplifyStroke, mapPoint, buildRoute};
+    module.exports = {xyPlane, threePointPlane, simplifyStroke, smoothStroke, exampleStrokes, mapPoint, buildRoute};
   }
   if (typeof window !== "undefined") window.Drawing = {mount};
 })();

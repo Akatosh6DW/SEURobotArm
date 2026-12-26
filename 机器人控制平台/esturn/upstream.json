@@ -56,6 +56,42 @@
       "manual.js": "6ec91968202947a1a14761e396466d95b611b2f7296a96e64ec71f87022a6001",
       "panel_engine.cpp": "6f63b0d82ee6270b7771cb64c25084afae92e0f1e6f2867070afb33111ac9f1f",
       "ethercat_link.py": "11da4373a34d38ddd2c2e7f6ca07c021271f9518d8217131ec033a4693ba8d85"
+    },
+    "DO8/DO9 + 反馈恢复 + 手绘试算": {
+      "panel_server.py": "b3fa50c0833c072794bf9b26fc7c1cd8a36ea4b9d69e7b93f8bbac5ffe087625",
+      "program.py": "823435f579cdbb0095b507701d9a0bb79b9b8e3b6a1764f63da0e9221ae7f75e",
+      "editor.js": "c4c138c973d9e2b274e09abf333a8cc3ea75981cd968a77b817352a68d7b89e7",
+      "panel.js": "be3c8e0c8e8c43d6f9d188114104c6b0235b21564a823ddb2401902dfe545e5c",
+      "index.html": "7f8050a2493a24f6cf1ffeb6f521ab6413eb809c2b44e38e57e47e71fa1dcbef",
+      "manual.js": "6ec91968202947a1a14761e396466d95b611b2f7296a96e64ec71f87022a6001",
+      "panel_engine.cpp": "6f63b0d82ee6270b7771cb64c25084afae92e0f1e6f2867070afb33111ac9f1f",
+      "ethercat_link.py": "11da4373a34d38ddd2c2e7f6ca07c021271f9518d8217131ec033a4693ba8d85",
+      "drawing.js": "0a8fdbaf7e4334650970b24d614e5b909daf8ab4a8ff55b7b2937a19aff7f70c"
+    },
+    "反馈恢复 + 同轴步进精度": {
+      "panel_server.py": "b3fa50c0833c072794bf9b26fc7c1cd8a36ea4b9d69e7b93f8bbac5ffe087625",
+      "program.py": "823435f579cdbb0095b507701d9a0bb79b9b8e3b6a1764f63da0e9221ae7f75e",
+      "editor.js": "edd8e4ff0c20fe4c16c13d701d60d93139a93655eb1c3f32036721a96b498058",
+      "panel.js": "cdabcf052823484d6f55f3d50b11df7c59c829544d426b1513dd57ed0d8d6e0b",
+      "index.html": "7f8050a2493a24f6cf1ffeb6f521ab6413eb809c2b44e38e57e47e71fa1dcbef",
+      "manual.js": "6ec91968202947a1a14761e396466d95b611b2f7296a96e64ec71f87022a6001",
+      "panel_engine.cpp": "d204885572d39ff79e2296af3167c64f87b4072bb6919bfb7579dbd9e7bddd44",
+      "ethercat_link.py": "11da4373a34d38ddd2c2e7f6ca07c021271f9518d8217131ec033a4693ba8d85",
+      "motion.cpp": "6b8da2754e4f907d4457c4cf2ed8da3ab2941975271c0c94cd0898514f2249be",
+      "motion.h": "aadeb14af0783238ba60ee213147bd6b6b1a0a756221e7739ba2a27bf1faa745"
+    },
+    "反馈恢复 + 手绘试算 + 同轴步进精度": {
+      "panel_server.py": "b3fa50c0833c072794bf9b26fc7c1cd8a36ea4b9d69e7b93f8bbac5ffe087625",
+      "program.py": "823435f579cdbb0095b507701d9a0bb79b9b8e3b6a1764f63da0e9221ae7f75e",
+      "editor.js": "c4c138c973d9e2b274e09abf333a8cc3ea75981cd968a77b817352a68d7b89e7",
+      "panel.js": "be3c8e0c8e8c43d6f9d188114104c6b0235b21564a823ddb2401902dfe545e5c",
+      "index.html": "7f8050a2493a24f6cf1ffeb6f521ab6413eb809c2b44e38e57e47e71fa1dcbef",
+      "manual.js": "6ec91968202947a1a14761e396466d95b611b2f7296a96e64ec71f87022a6001",
+      "panel_engine.cpp": "d204885572d39ff79e2296af3167c64f87b4072bb6919bfb7579dbd9e7bddd44",
+      "ethercat_link.py": "11da4373a34d38ddd2c2e7f6ca07c021271f9518d8217131ec033a4693ba8d85",
+      "drawing.js": "0a8fdbaf7e4334650970b24d614e5b909daf8ab4a8ff55b7b2937a19aff7f70c",
+      "motion.cpp": "6b8da2754e4f907d4457c4cf2ed8da3ab2941975271c0c94cd0898514f2249be",
+      "motion.h": "aadeb14af0783238ba60ee213147bd6b6b1a0a756221e7739ba2a27bf1faa745"
     }
   },
   "legacy_tool_versions": [

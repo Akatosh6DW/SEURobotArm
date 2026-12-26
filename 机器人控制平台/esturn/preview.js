@@ -67,7 +67,7 @@ window.Planner=(()=>{
     }
     return "";
   }
-  async function generate(steps=project.steps,onlyId=null,details=false,passive=false){
+  async function generate(steps=project.steps,onlyId=null,details=false,passive=false,draft=null){
     if(!sample()||pendingAction()||busy()||manual.holding())return notify("请在连接稳定且停止运行时预览。",true);
     if(!steps?.length)return notify("流程为空。请插入运动指令或加载示例程序。",true);
     if(pending&&!passive)return;
@@ -75,7 +75,7 @@ window.Planner=(()=>{
     clear("规划中…");auto=steps===project.steps&&!onlyId;pending=true;only=onlyId;origin=stamp();
     const token=version,current=project;
     try{
-      const data=payload(steps);
+      const data=draft ? {steps,routes:[draft],override:multiplier()} : payload(steps);
       if(onlyId)data.onlyId=onlyId;
       const result=await request("preview",data,35000);
       if(token!==version||current!==project)return;

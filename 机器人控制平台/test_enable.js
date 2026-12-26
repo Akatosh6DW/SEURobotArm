@@ -15,7 +15,7 @@ const files = {
   "text/html; charset=utf-8": ["index.html"],
   "text/css; charset=utf-8": ["panel.css", "drawing.css", "editor.css"],
   "text/javascript; charset=utf-8": [
-    "robot_view.js", "drawing.js", "editor.js", "projects.js", "manual.js", "panel.js"
+    "robot_view.js", "svgpath.js", "artwork.js", "drawing.js", "editor.js", "projects.js", "manual.js", "panel.js"
   ]
 };
 const stages = {
@@ -290,4 +290,22 @@ test("只读页面无法确认、取消或退使能", async t => {
   }
   await p.assertQuiet();
   assert.deepEqual(p.bodies(), []);
+});
+
+test("SVG 几何导入保留子路径、圆弧、分组变换和闭合，不发送运动", async t => {
+  const {page,bodies}=await panel(t);
+  const result=await page.evaluate(()=>{
+    const svg=body=>Artwork.svg('<svg xmlns="http://www.w3.org/2000/svg">'+body+'</svg>',100,100);
+    const lines=svg('<path d="M0 0L10 0m0 10h-10"/><g transform="translate(10,0)"><line x2="10"/></g>');
+    const curves=svg('<path d="M0 0Q10 20 20 0T40 0A5 5 0 0 1 50 0Z"/><ellipse rx="9" ry="4"/><polygon points="1,1 3,2 5,1"/>');
+    const invalid=['<path d="M?"/>','<image href="invalid"/>','<text>东</text>','<script>throw 1</script>'];
+    return {lines,curves,rejected:invalid.map(s=>{try{svg(s);return false;}catch{return true;}})};
+  });
+  assert.equal(result.lines.length,3);
+  assert.deepEqual(result.lines[0][1],result.lines[2][0]);
+  assert.ok(result.lines[1][0][1]>result.lines[0][0][1]);
+  assert.ok(result.curves[0].length>10);
+  for(const curve of result.curves)assert.deepEqual(curve[0],curve.at(-1));
+  assert.ok(result.rejected.every(Boolean));
+  assert.deepEqual(bodies(),[]);
 });

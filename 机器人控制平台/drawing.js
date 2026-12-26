@@ -173,6 +173,13 @@
             <button class="draw-clear" type="button">清空</button>
           </div>
         </div>
+        <div class="draw-tools draw-import">
+          <textarea class="draw-text" rows="2" maxlength="256" aria-label="书写汉字" placeholder="输入汉字，回车换行">东南大学</textarea>
+          <button class="draw-write" type="button">生成笔画</button>
+          <button class="draw-svg" type="button">导入 SVG</button>
+          <input class="draw-file" type="file" accept=".svg,image/svg+xml" hidden>
+        </div>
+        <p class="draw-note">按当前画布等比排版，替换后可撤销。字库 © 1999 Arphic Technology，无担保，可依<a href="/ARPHICPL.TXT" target="_blank" rel="noopener">许可</a>再分发。</p>
         <div class="draw-board">
           <div class="draw-board-meta">
             <span>绘图面</span>
@@ -360,7 +367,7 @@
       find("distance").textContent = route
         ? route.distance.toLocaleString("zh-CN", {maximumFractionDigits: 1}) + " mm"
         : "—";
-      status.textContent = message || (ready ? "路线已生成，可保存到路线库或插入程序。" : "在画布上落笔后，这里会显示路线。");
+      status.textContent = message || (ready ? "已生成 MovePath · 速度为上限，请先试算轨迹。" : "在画布上落笔后，这里会显示路线。");
       status.classList.toggle("draw-error", Boolean(message));
       schedulePaint();
     }
@@ -479,7 +486,9 @@
       return [clamp(x, 0, 1), clamp(y, 0, 1)];
     }
 
+    let revision = 0;
     function commit(next) {
+      ++revision;
       history.push(strokes);
       strokes = next;
       future.length = 0;
@@ -489,6 +498,7 @@
     function goBack() {
       if (!history.length || active) return;
       future.push(strokes);
+      ++revision;
       strokes = history.pop();
       update();
     }
@@ -496,6 +506,7 @@
     function goForward() {
       if (!future.length || active) return;
       history.push(strokes);
+      ++revision;
       strokes = future.pop();
       update();
     }
@@ -555,6 +566,14 @@
     if (typeof ResizeObserver === "function") new ResizeObserver(schedulePaint).observe(canvas);
     else window.addEventListener("resize", schedulePaint);
 
+    if (typeof Artwork === "undefined") {
+      // The optional ESTURN directory also runs against older controller packages.
+      find("import").hidden = true;
+      find("import").nextElementSibling.hidden = true;
+    } else Artwork.attach(find, () => ({
+      width: getNumber(fields.width,"画布宽度"),
+      height: getNumber(fields.height,"画布高度"), revision, active: !!active
+    }), commit, api.notify);
     for (const kind of ["curve", "words"]) {
       find(kind).addEventListener("click", () => {
         if (!active) commit(exampleStrokes(kind));

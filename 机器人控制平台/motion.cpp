@@ -212,6 +212,37 @@ struct Feed {
     }
 };
 
+// MovePath uses a continuous scalar speed at each knot. A cubic smoothstep
+// from u to v needs 1.5*|v-u|/a seconds, travelling .75*|v²-u²|/a.
+// Plan in mm (or equivalent degrees) and seconds, then sample at 1 kHz.
+struct PathFeed {
+    double length, start, end, peak, rise, fall, duration;
+
+    PathFeed(double l, double v0, double v1, double speed, double accel)
+        : length(l), start(v0), end(v1)
+    {
+        peak = std::min(speed, std::sqrt((v0*v0+v1*v1)/2 + 2*accel*l/3));
+        rise = 1.5*std::max(0.0,peak-start)/accel;
+        fall = 1.5*std::max(0.0,peak-end)/accel;
+        const double cruise = l - (start+peak)*rise/2 - (end+peak)*fall/2;
+        duration = rise + fall + std::max(0.0,cruise)/peak;
+    }
+
+    double ramp(double t, double span, double low) const
+    {
+        const double u = t/span;
+        return t*(low + (peak-low)*u*u*(1-u/2));
+    }
+
+    double fraction(double t) const
+    {
+        const double elapsed = t*duration;
+        if (elapsed < rise) return ramp(elapsed,rise,start)/length;
+        if (duration-elapsed < fall) return 1-ramp(duration-elapsed,fall,end)/length;
+        return ((start+peak)*rise/2 + (elapsed-rise)*peak)/length;
+    }
+};
+
 struct Path {
     const Cancel& cancelled;
     double speed;
@@ -229,7 +260,14 @@ struct Path {
     {
         check_cancel(cancelled);
         const Feed feed(length,speed,enter,leave);
-        const std::size_t n = cycles(1000*length/(speed*feed.area), frames.size());
+        sample(1000*length/(speed*feed.area), feed, curve);
+    }
+
+    template<class Profile, class Curve>
+    void sample(double ms, const Profile& feed, const Curve& curve)
+    {
+        check_cancel(cancelled);
+        const std::size_t n = cycles(ms, frames.size());
         for (std::size_t k = 1; k <= n; ++k) {
             if (k%64 == 0) check_cancel(cancelled);
             const double u = k == n ? 1.0 : feed.fraction(double(k)/n);
@@ -284,6 +322,43 @@ double corner(const Target& a, const Target& b, const Target& c)
     if (before.norm() < 1e-9 || after.norm() < 1e-9) return 0;
     const double cosine = std::max(0.0, before.normalized().dot(after.normalized()));
     return std::min(1.0, cosine*cosine);
+}
+
+void adaptive_path(Path& path, const std::vector<Target>& nodes)
+{
+    const auto n = nodes.size();
+    if (n < 2) return;
+    // Follow the existing 100 ms nominal ramp at drawing speeds. Cap the
+    // scalar acceleration at high requests; joint-step checks still apply.
+    const double a = std::min(15*path.speed,1000.0);
+    std::vector<double> length(n), velocity(n);
+    for (std::size_t i=1; i<n; ++i) {
+        if (i%64 == 0) check_cancel(path.cancelled);
+        length[i] = distance(nodes[i-1],nodes[i]);
+        if (i+1 == n) continue;
+        const double factor = corner(nodes[i-1],nodes[i],nodes[i+1]);
+        // Adjacent chords estimate local curvature. Keep the angle cap
+        // as well, so lifts, right angles and reversals come to rest.
+        const double chord = std::min(length[i],distance(nodes[i],nodes[i+1]));
+        const double turn = std::sqrt(2*(1-std::sqrt(factor)));
+        velocity[i] = path.speed*factor;
+        if (turn > 1e-6)
+            velocity[i] = std::min(velocity[i],std::sqrt(a*chord/turn));
+    }
+    // Brake before a future corner, then limit recovery from earlier ones.
+    const auto reachable = [a](double v, double d) {
+        return std::sqrt(v*v + (4.0/3)*a*d);
+    };
+    for (std::size_t i=n-1; i>0; --i)
+        velocity[i-1] = std::min(velocity[i-1],reachable(velocity[i],length[i]));
+    for (std::size_t i=1; i<n; ++i) {
+        path.node = i;
+        velocity[i] = std::min(velocity[i],reachable(velocity[i-1],length[i]));
+        const PathFeed feed(length[i],velocity[i-1],velocity[i],path.speed,a);
+        path.sample(1000*feed.duration,feed,[&](double t) {
+            return interpolate(nodes[i-1],nodes[i],t);
+        });
+    }
 }
 
 // Chord-length cubic Hermite interpolation. Keep quaternion signs consistent
@@ -361,6 +436,10 @@ void cartesian(Path& path, const std::string& kind, const std::vector<Target>& n
             });
             return;
         }
+    }
+    if (kind == "MOVEPATH") {
+        adaptive_path(path,nodes);
+        return;
     }
     double enter = 0;
     for (std::size_t i = 1; i < nodes.size(); ++i) {

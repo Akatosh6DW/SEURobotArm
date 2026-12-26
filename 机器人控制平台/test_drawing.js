@@ -126,3 +126,18 @@ for (const moduleName of ["./drawing", "./esturn/drawing"]) {
     assertVector(curve[0],curve.at(-1));
   });
 }
+
+test("离线汉字按笔顺分行居中，缺字或超量不生成残缺路线", () => {
+  const {lettering}=require("./artwork");
+  const {characters}=require("./hanzi.json");
+  assert.equal(Object.keys(characters).length,9574);
+  const strokes=lettering("东南\n大学",characters,160,100);
+  assert.equal(strokes.length,25);
+  for(const [x,y] of strokes.flat())assert.ok(x>=0&&x<=1&&y>=0&&y<=1);
+  assert.ok(strokes[0][0][1]<.5 && strokes.at(-1)[0][1]>.5);
+  const [first]=lettering("一",characters,100,100);
+  assert.ok(first[0][0]<first.at(-1)[0]);
+  assert.throws(()=>lettering("东A",characters,100,100),/不支持/);
+  assert.throws(()=>lettering("东".repeat(33),characters,100,100),/32/);
+  assert.throws(()=>lettering(" ",characters,100,100),/输入汉字/);
+});

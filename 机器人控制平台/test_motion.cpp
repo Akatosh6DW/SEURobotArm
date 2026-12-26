@@ -224,6 +224,32 @@ void arc_test(const Frame& start, const Pose& p)
     check(nearest < 0.02 && near(feedback_pose(arc.back()),end), "major arc via or end");
 }
 
+void adaptive_test(const Frame& start, const Pose& p)
+{
+    // Measure speed over a spatial window to suppress individual encoder ticks.
+    std::vector<Pose> points;
+    for (int k=1; k<=40; ++k) points.push_back(shifted(p,k*.5,0,0));
+    points.push_back(shifted(p,20,10,0));
+    const Frames path = run(start,"MOVEPATH",40,points);
+    int cruise=0, brake=0, recover=0;
+    for (const Frame& frame : path) {
+        const Vec d = xyz(feedback_pose(frame))-xyz(p);
+        if (d.x()>=9 && d.x()<10) ++cruise;
+        if (d.x()>=19 && d.y()<0.01) ++brake;
+        if (d.y()>0.01 && d.y()<1) ++recover;
+    }
+    check(cruise>=24 && cruise<=28,"straight feed not maintained");
+    check(brake>cruise*1.5 && recover>cruise*1.5,"missing corner lookahead");
+    check(near(feedback_pose(path.back()),points.back()),"adaptive endpoint");
+    check(run(start,"MOVEPATH",20,points).size()>path.size(),"path override");
+    const Pose mid=shifted(p,5,0,0);
+    const Frames reversal=run(start,"MOVEPATH",80,{mid,mid,p});
+    check(near(feedback_pose(reversal.back()),p),"reversal endpoint");
+    check(std::any_of(reversal.begin(),reversal.end(),[&](const Frame& f){
+        return near(feedback_pose(f),mid);
+    }),"missed reversal");
+}
+
 void multipoint_test(const Frame& start, const Pose& p)
 {
     std::vector<Pose> knots{shifted(p,8,6,0),shifted(p,16,0,0),shifted(p,24,6,0)};
@@ -274,6 +300,7 @@ int main()
         hold_test(start,p);
         diagnostic_test(start,p);
         arc_test(start,p);
+        adaptive_test(start,p);
         multipoint_test(start,p);
         check(run(start,"MOVEL",30,{p}) == Frames{start}, "same pose");
         check(run(start,"JOINT",30,{Pose{}}) == Frames{start}, "same joints");
